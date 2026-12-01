@@ -1,0 +1,360 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f4efe6;
+  --color-stock: #e7dfd1;
+  --color-ink: #17140f;
+  --color-graphite: #5a544a;
+  --color-vermilion: #e03c1f;
+  --color-teal: #2c6f63;
+  --color-night: #0e1116;
+  --color-night-2: #1a1b18;
+  --font-sans: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-vermilion);
+  color: #fff;
+}
+
+/* --- typography helpers ------------------------------------------------ */
+.label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.2;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-graphite);
+}
+.num {
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+.rule {
+  border-top: 1px solid rgba(23, 20, 15, 0.16);
+}
+
+/* --- film / contact sheet material ------------------------------------- */
+.film-edge {
+  background-color: #17140f;
+  background-image: radial-gradient(
+    circle at 13px 50%,
+    #f4efe6 0 4.5px,
+    rgba(244, 239, 230, 0) 5.5px
+  );
+  background-size: 32px 100%;
+  background-repeat: repeat-x;
+}
+.film-edge-inverted {
+  background-color: #0d0a08;
+  background-image: radial-gradient(
+    circle at 13px 50%,
+    #2a251f 0 4.5px,
+    rgba(42, 37, 31, 0) 5.5px
+  );
+  background-size: 32px 100%;
+}
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.42;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+}
+.checker {
+  background-image: linear-gradient(
+      45deg,
+      rgba(23, 20, 15, 0.05) 25%,
+      transparent 25%
+    ),
+    linear-gradient(-45deg, rgba(23, 20, 15, 0.05) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(23, 20, 15, 0.05) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(23, 20, 15, 0.05) 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 0 7px, 7px -7px, -7px 0;
+}
+
+/* --- exercise figure keyframes ----------------------------------------- */
+@keyframes jj {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(180deg);
+  }
+}
+@keyframes arm-swing {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-150deg);
+  }
+}
+@keyframes arm-press {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-26px) rotate(0deg);
+  }
+}
+@keyframes leg-jump {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  40% {
+    transform: translateY(-16px) scaleY(1.04);
+  }
+  60% {
+    transform: translateY(0) scaleY(0.94);
+  }
+}
+@keyframes squat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(20px);
+  }
+}
+@keyframes knee-raise {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-72deg);
+  }
+}
+@keyframes knee-raise-b {
+  0%,
+  100% {
+    transform: rotate(-72deg);
+  }
+  50% {
+    transform: rotate(0deg);
+  }
+}
+@keyframes torso-hinge {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(58deg);
+  }
+}
+@keyframes arm-row {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-95deg);
+  }
+}
+@keyframes plank-shift {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(-7px);
+  }
+}
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+@keyframes flicker {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* figure vocabulary (used by ExerciseFigure) */
+@keyframes arm-up-l {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-165deg);
+  }
+}
+@keyframes arm-up-r {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(165deg);
+  }
+}
+@keyframes leg-out-l {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(26deg);
+  }
+}
+@keyframes leg-out-r {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-26deg);
+  }
+}
+@keyframes body-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+@keyframes body-drop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(20px);
+  }
+}
+@keyframes hinge {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(58deg);
+  }
+}
+@keyframes bar-press {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-34px);
+  }
+}
+@keyframes bar-pull {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-78deg);
+  }
+}
+@keyframes pedal-l {
+  0%,
+  100% {
+    transform: rotate(-74deg);
+  }
+  50% {
+    transform: rotate(8deg);
+  }
+}
+@keyframes pedal-r {
+  0%,
+  100% {
+    transform: rotate(8deg);
+  }
+  50% {
+    transform: rotate(-74deg);
+  }
+}
+@keyframes burpee {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  18% {
+    transform: translateY(26px) rotate(0deg);
+  }
+  44% {
+    transform: translateY(34px) rotate(64deg);
+  }
+  66% {
+    transform: translateY(6px) rotate(0deg);
+  }
+  84% {
+    transform: translateY(-30px) rotate(0deg);
+  }
+}
+@keyframes jump-squat {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  34% {
+    transform: translateY(18px) scaleY(0.92);
+  }
+  62% {
+    transform: translateY(-30px) scaleY(1.05);
+  }
+}
+@keyframes rope-spin {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(180deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(23, 20, 15, 0.25) transparent;
+}
