@@ -1,12 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { motion } from "framer-motion";
 import { api } from "@/lib/client";
 import { dayLabel, fullDay, todayKey, shiftDay, dayOf } from "@/lib/days";
+import { isNativeApp } from "@/lib/native";
 import type { Activity, Checkin, Meal } from "@/db/schema";
 import CompareSlider, { imageDiffPct } from "@/components/CompareSlider";
+
+const APK_DOWNLOAD_URL =
+  "https://github.com/Hemanthporeddy8/welllapse08/releases/latest/download/Welllapse.apk";
+
+const emptySubscribe = () => () => {};
 
 type Ledger = {
   checkins: Checkin[];
@@ -18,6 +24,11 @@ export default function TodayPage() {
   const [data, setData] = useState<Ledger | null>(null);
   const [diff, setDiff] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const showApkDownload = useSyncExternalStore(
+    emptySubscribe,
+    () => !isNativeApp(),
+    () => false,
+  );
 
   const t = todayKey();
   const y = shiftDay(t, -1);
@@ -194,6 +205,16 @@ export default function TodayPage() {
               >
                 Scan a meal
               </Link>
+              {showApkDownload && (
+                <a
+                  href={APK_DOWNLOAD_URL}
+                  download
+                  rel="noopener noreferrer"
+                  className="border border-teal bg-teal/90 px-6 py-3.5 text-[13px] font-bold tracking-[0.14em] text-paper uppercase transition-colors hover:bg-teal"
+                >
+                  Download APK
+                </a>
+              )}
             </div>
           </div>
 

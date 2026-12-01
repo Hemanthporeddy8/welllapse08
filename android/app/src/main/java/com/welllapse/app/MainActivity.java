@@ -140,6 +140,7 @@ public class MainActivity extends AppCompatActivity {
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
         settings.setSupportZoom(false);
+        settings.setCacheMode(isOnline() ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK);
 
         String baseUa = settings.getUserAgentString();
         if (baseUa == null || !baseUa.contains(NATIVE_UA_TAG)) {
@@ -247,16 +248,19 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadInitialUrl() {
-        if (!isOnline()) {
-            offlineOverlay.setVisibility(View.VISIBLE);
-            return;
-        }
+        webView.getSettings().setCacheMode(
+                isOnline() ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK
+        );
         offlineOverlay.setVisibility(View.GONE);
         webView.loadUrl(LIVE_URL);
     }
 
     private void reloadOrStart() {
-        if (!isOnline()) {
+        boolean online = isOnline();
+        webView.getSettings().setCacheMode(
+                online ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK
+        );
+        if (!online && pageLoadFailed) {
             swipeRefresh.setRefreshing(false);
             offlineOverlay.setVisibility(View.VISIBLE);
             return;

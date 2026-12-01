@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { motion } from "framer-motion";
 import { api } from "@/lib/client";
 import { dayOf, todayKey } from "@/lib/days";
@@ -28,16 +28,56 @@ const LIFTS = [
 const ROUTE =
   "M12 96 C 44 84, 52 44, 88 46 C 124 48, 128 92, 164 92 C 200 92, 214 52, 250 60 C 286 68, 284 116, 320 112 C 352 108, 366 74, 396 82";
 
+const WALK_STORAGE_KEY = "welllapse:active-walk";
+
+function subscribeOnline(cb: () => void) {
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => {
+    window.removeEventListener("online", cb);
+    window.removeEventListener("offline", cb);
+  };
+}
+
+type TrackMode = "terrace" | "loop";
+type StepSource = "sensor" | "timer";
+
+type PersistedWalk = {
+  running: boolean;
+  startedAtMs: number | null;
+  accumulatedMs: number;
+  trackMode: TrackMode;
+  lapMeters: number;
+  stepSource: StepSource;
+  sensorSteps: number;
+  cadence: number;
+};
+
 export default function TrainPage() {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [weight, setWeight] = useState(75);
   const t = todayKey();
 
-  // walk tracker
+  // walk tracker (persisted across offline reloads & screen locks)
+  const [trackMode, setTrackMode] = useState<TrackMode>("terrace");
+  const [lapMeters, setLapMeters] = useState(40);
+  const [stepSource, setStepSource] = useState<StepSource>("sensor");
   const [running, setRunning] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
+  const [startedAtMs, setStartedAtMs] = useState<number | null>(null);
+  const [accumulatedMs, setAccumulatedMs] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [sensorSteps, setSensorSteps] = useState(0);
+  const [sensorDetected, setSensorDetected] = useState(false);
   const [cadence, setCadence] = useState(112);
   const [logging, setLogging] = useState(false);
+  const isOnline = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  );
+  const hydratedWalkRef = useRef(false);
+  const lastStepMsRef = useRef(0);
+  const gravityAvgRef = useRef(9.81);
 
   // cardio
   const [durations, setDurations] = useState<Record<string, number>>(() =>
@@ -51,8 +91,6 @@ export default function TrainPage() {
   const [session, setSession] = useState<string[]>([]);
   const [sessionMin, setSessionMin] = useState(45);
 
-  const tick = useRef<ReturnType<typeof setInterval> | null>(null);
-
   useEffect(() => {
     Promise.all([api.activities(), api.checkins()])
       .then(([a, c]) => {
@@ -63,40 +101,181 @@ export default function TrainPage() {
       .catch(() => {});
   }, []);
 
+  // Rehydrate any in-progress offline terrace walk from localStorage after mount
   useEffect(() => {
-    if (!running) {
-      if (tick.current) clearInterval(tick.current);
-      return;
-    }
-    tick.current = setInterval(() => setElapsed((e) => e + 0.25), 250);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const raw = localStorage.getItem(WALK_STORAGE_KEY);
+        if (raw) {
+          const saved = JSON.parse(raw) as Partial<PersistedWalk>;
+          if (saved.trackMode === "terrace" || saved.trackMode === "loop") {
+            setTrackMode(saved.trackMode);
+          }
+          if (typeof saved.lapMeters === "number" && saved.lapMeters >= 15 && saved.lapMeters <= 150) {
+            setLapMeters(saved.lapMeters);
+          }
+          if (saved.stepSource === "sensor" || saved.stepSource === "timer") {
+            setStepSource(saved.stepSource);
+          }
+          if (typeof saved.sensorSteps === "number") setSensorSteps(saved.sensorSteps);
+          if (typeof saved.cadence === "number") setCadence(saved.cadence);
+          if (typeof saved.accumulatedMs === "number") setAccumulatedMs(saved.accumulatedMs);
+          if (saved.running && typeof saved.startedAtMs === "number") {
+            setStartedAtMs(saved.startedAtMs);
+            setRunning(true);
+            setNowMs(Date.now());
+          }
+        }
+      } catch {
+        // ignore storage errors
+      } finally {
+        hydratedWalkRef.current = true;
+      }
+    });
     return () => {
-      if (tick.current) clearInterval(tick.current);
+      active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    if (!hydratedWalkRef.current) return;
+    try {
+      const payload: PersistedWalk = {
+        running,
+        startedAtMs,
+        accumulatedMs,
+        trackMode,
+        lapMeters,
+        stepSource,
+        sensorSteps,
+        cadence,
+      };
+      localStorage.setItem(WALK_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage errors
+    }
+  }, [running, startedAtMs, accumulatedMs, trackMode, lapMeters, stepSource, sensorSteps, cadence]);
+
+  // Wall-clock tick so locking phone screen does not freeze elapsed time
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => setNowMs(Date.now()), 250);
+    return () => clearInterval(id);
   }, [running]);
 
-  const steps = Math.floor((elapsed / 60) * cadence);
-  const km = (steps * 0.762) / 1000;
-  const walkMet = cadence < 100 ? 2.8 : cadence < 118 ? 3.3 : 4.0;
+  // Accelerometer peak detector for real terrace steps (no GPS needed)
+  useEffect(() => {
+    if (!running || stepSource !== "sensor") return;
+
+    const onMotion = (e: DeviceMotionEvent) => {
+      const acc = e.acceleration;
+      const inc = e.accelerationIncludingGravity;
+      let delta = 0;
+
+      if (acc && acc.x != null && acc.y != null && acc.z != null) {
+        delta = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
+      } else if (inc && inc.x != null && inc.y != null && inc.z != null) {
+        const mag = Math.sqrt(inc.x * inc.x + inc.y * inc.y + inc.z * inc.z);
+        gravityAvgRef.current = gravityAvgRef.current * 0.9 + mag * 0.1;
+        delta = Math.abs(mag - gravityAvgRef.current);
+      } else {
+        return;
+      }
+
+      setSensorDetected(true);
+      const now = Date.now();
+      if (delta > 1.35 && now - lastStepMsRef.current >= 280) {
+        lastStepMsRef.current = now;
+        setSensorSteps((s) => s + 1);
+      }
+    };
+
+    window.addEventListener("devicemotion", onMotion);
+    return () => window.removeEventListener("devicemotion", onMotion);
+  }, [running, stepSource]);
+
+  const sensorActive = running && stepSource === "sensor" && sensorDetected;
+
+  const elapsedMs = accumulatedMs + (running && startedAtMs != null ? Math.max(0, nowMs - startedAtMs) : 0);
+  const elapsed = elapsedMs / 1000;
+  const timerSteps = Math.floor((elapsed / 60) * cadence);
+  const steps = stepSource === "sensor" ? sensorSteps : timerSteps;
+  const liveCadence =
+    stepSource === "sensor" && elapsed > 5
+      ? Math.max(40, Math.min(180, Math.round((steps / elapsed) * 60)))
+      : cadence;
+  const meters = steps * 0.762;
+  const km = meters / 1000;
+  const lapsCompleted = Math.floor(meters / lapMeters);
+  const lapMetersDone = meters % lapMeters;
+  const lapProgress = lapMeters > 0 ? lapMetersDone / lapMeters : 0;
+  const walkMet = liveCadence < 100 ? 2.8 : liveCadence < 118 ? 3.3 : 4.0;
   const walkKcal = walkMet * weight * (elapsed / 3600);
 
   const fmt = (s: number) =>
     `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
+  async function toggleWalk() {
+    if (running) {
+      const now = Date.now();
+      const extra = startedAtMs != null ? Math.max(0, now - startedAtMs) : 0;
+      setAccumulatedMs((m) => m + extra);
+      setStartedAtMs(null);
+      setRunning(false);
+      return;
+    }
+
+    if (
+      stepSource === "sensor" &&
+      typeof DeviceMotionEvent !== "undefined" &&
+      typeof (DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> })
+        .requestPermission === "function"
+    ) {
+      try {
+        const perm = await (
+          DeviceMotionEvent as unknown as { requestPermission: () => Promise<string> }
+        ).requestPermission();
+        if (perm !== "granted") {
+          setStepSource("timer");
+        }
+      } catch {
+        setStepSource("timer");
+      }
+    }
+
+    const now = Date.now();
+    setStartedAtMs(now);
+    setNowMs(now);
+    setRunning(true);
+  }
+
+  function discardWalk() {
+    setRunning(false);
+    setStartedAtMs(null);
+    setAccumulatedMs(0);
+    setSensorSteps(0);
+  }
+
   async function logWalk() {
     if (steps < 10) return;
     setLogging(true);
     try {
+      const detail =
+        trackMode === "terrace"
+          ? `${km.toFixed(2)} km · ${lapsCompleted} laps (${lapMeters}m circle)`
+          : `${km.toFixed(2)} km @ ${liveCadence} spm`;
       const res = await api.addActivity({
         kind: "walk",
-        name: "Walk",
+        name: trackMode === "terrace" ? "Terrace walk" : "Walk",
         kcal: Math.round(walkKcal),
-        durationMin: Math.round(elapsed / 60),
+        durationMin: Math.max(1, Math.round(elapsed / 60)),
         steps,
-        detail: `${km.toFixed(2)} km @ ${cadence} spm`,
+        detail,
       });
       setActivities((a) => [res.item, ...a]);
-      setRunning(false);
-      setElapsed(0);
+      discardWalk();
     } finally {
       setLogging(false);
     }
@@ -184,9 +363,14 @@ export default function TrainPage() {
       <section className="mx-auto max-w-[1600px] px-6 py-14 md:px-10">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-ink pb-3">
           <div>
-            <p className="label">4.1 — Walking tracker</p>
+            <p className="label">
+              4.1 — Walking tracker ·{" "}
+              <span className={isOnline ? "text-teal" : "text-vermilion"}>
+                {isOnline ? "Offline-ready" : "Offline · saving locally"}
+              </span>
+            </p>
             <h2 className="mt-2 text-[clamp(1.8rem,4vw,3rem)] font-black tracking-[-0.04em] uppercase">
-              Cadence to calories
+              {trackMode === "terrace" ? "Terrace circle" : "Cadence to calories"}
             </h2>
           </div>
           <p className="label max-w-[36ch] text-right">
@@ -196,10 +380,67 @@ export default function TrainPage() {
 
         <div className="mt-8 grid gap-10 lg:grid-cols-[1.1fr_1fr]">
           <div className="border border-ink/25 bg-white/40 p-6">
+            {/* track & step source toggles */}
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-ink/15 pb-4">
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setTrackMode("terrace")}
+                  className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors ${
+                    trackMode === "terrace"
+                      ? "bg-ink text-paper"
+                      : "border border-ink/25 text-ink hover:bg-ink/10"
+                  }`}
+                >
+                  Terrace Circle
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTrackMode("loop")}
+                  className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors ${
+                    trackMode === "loop"
+                      ? "bg-ink text-paper"
+                      : "border border-ink/25 text-ink hover:bg-ink/10"
+                  }`}
+                >
+                  Riverside Loop
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setStepSource("sensor")}
+                  className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors ${
+                    stepSource === "sensor"
+                      ? "bg-teal text-paper"
+                      : "border border-ink/25 text-ink hover:bg-ink/10"
+                  }`}
+                >
+                  Motion Sensor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStepSource("timer")}
+                  className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors ${
+                    stepSource === "timer"
+                      ? "bg-teal text-paper"
+                      : "border border-ink/25 text-ink hover:bg-ink/10"
+                  }`}
+                >
+                  Cadence Timer
+                </button>
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-end gap-8">
               <Readout label="Elapsed" value={fmt(elapsed)} big />
               <Readout label="Steps" value={steps.toLocaleString()} />
-              <Readout label="Distance" value={km.toFixed(2)} unit="km" />
+              {trackMode === "terrace" ? (
+                <Readout label="Laps" value={String(lapsCompleted)} unit={`× ${lapMeters}m`} />
+              ) : (
+                <Readout label="Distance" value={km.toFixed(2)} unit="km" />
+              )}
               <Readout
                 label="Burned"
                 value={Math.round(walkKcal).toString()}
@@ -208,56 +449,172 @@ export default function TrainPage() {
               />
             </div>
 
-            <div className="mt-6">
-              <div className="flex items-baseline justify-between">
-                <span className="label">Cadence</span>
-                <span className="font-mono text-[13px]">{cadence} spm · {walkMet.toFixed(1)} MET</span>
+            {trackMode === "terrace" && (
+              <div className="mt-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="label">Terrace circle perimeter</span>
+                  <div className="flex items-center gap-1">
+                    {[20, 35, 50, 80].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setLapMeters(m)}
+                        className={`px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                          lapMeters === m
+                            ? "bg-ink text-paper"
+                            : "border border-ink/25 hover:bg-ink/10"
+                        }`}
+                      >
+                        {m}m
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={15}
+                  max={150}
+                  step={5}
+                  value={lapMeters}
+                  onChange={(e) => setLapMeters(Number(e.target.value))}
+                  className="mt-2 w-full accent-[#2c6f63]"
+                  aria-label="Terrace circle circumference in meters"
+                />
               </div>
-              <input
-                type="range"
-                min={80}
-                max={150}
-                value={cadence}
-                onChange={(e) => setCadence(Number(e.target.value))}
-                className="mt-2 w-full accent-[#e03c1f]"
-                aria-label="Cadence, steps per minute"
-              />
-            </div>
+            )}
+
+            {stepSource === "timer" ? (
+              <div className="mt-5">
+                <div className="flex items-baseline justify-between">
+                  <span className="label">Cadence</span>
+                  <span className="font-mono text-[13px]">
+                    {cadence} spm · {walkMet.toFixed(1)} MET
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={80}
+                  max={150}
+                  value={cadence}
+                  onChange={(e) => setCadence(Number(e.target.value))}
+                  className="mt-2 w-full accent-[#e03c1f]"
+                  aria-label="Cadence, steps per minute"
+                />
+              </div>
+            ) : (
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border border-ink/15 bg-paper/70 px-3 py-2.5">
+                <span className="label">
+                  {running
+                    ? sensorActive
+                      ? "Phone motion sensor active · walk your terrace circle"
+                      : "Waiting for footsteps — move with phone or switch to Cadence Timer"
+                    : "Motion sensor ready · counts real footsteps offline without GPS"}
+                </span>
+                <span className="font-mono text-[12px]">
+                  {liveCadence} spm · {km.toFixed(2)} km
+                </span>
+              </div>
+            )}
 
             <div className="mt-6 overflow-hidden border border-ink/15 bg-paper">
-              <svg viewBox="0 0 410 150" className="block w-full" role="img" aria-label="Route trace">
-                <path d={ROUTE} fill="none" stroke="#17140f" strokeOpacity={0.15} strokeWidth={6} strokeLinecap="round" />
-                <motion.path
-                  d={ROUTE}
-                  fill="none"
-                  stroke="#e03c1f"
-                  strokeWidth={5}
-                  strokeLinecap="round"
-                  strokeDasharray="700"
-                  animate={{ strokeDashoffset: 700 - Math.min(700, (steps / 6000) * 700) }}
-                  transition={{ type: "spring", stiffness: 60, damping: 20 }}
-                />
-                <circle r={7} fill="#17140f">
-                  <animateMotion dur="18s" repeatCount="indefinite" path={ROUTE} />
-                </circle>
-                <text x={14} y={132} className="label" fill="#5a544a" fontSize="10" fontFamily="IBM Plex Mono, monospace" letterSpacing="1.8">
-                  RIVERSIDE LOOP · TARGET 6 000 STEPS
-                </text>
-              </svg>
+              {trackMode === "terrace" ? (
+                <svg viewBox="0 0 410 156" className="block w-full" role="img" aria-label="Terrace circular walking track">
+                  {/* outer & inner circle boundaries */}
+                  <circle cx={205} cy={72} r={52} fill="none" stroke="#17140f" strokeOpacity={0.14} strokeWidth={10} />
+                  <circle cx={205} cy={72} r={41} fill="none" stroke="#17140f" strokeOpacity={0.08} strokeWidth={1} strokeDasharray="4 4" />
+                  {/* lap progress arc */}
+                  <circle
+                    cx={205}
+                    cy={72}
+                    r={52}
+                    fill="none"
+                    stroke="#e03c1f"
+                    strokeWidth={6}
+                    strokeLinecap="round"
+                    strokeDasharray={326.73}
+                    strokeDashoffset={326.73 * (1 - lapProgress)}
+                    transform="rotate(-90 205 72)"
+                  />
+                  {/* walker dot orbiting the terrace circle */}
+                  <circle
+                    cx={205 + 52 * Math.cos(lapProgress * 2 * Math.PI - Math.PI / 2)}
+                    cy={72 + 52 * Math.sin(lapProgress * 2 * Math.PI - Math.PI / 2)}
+                    r={7}
+                    fill="#17140f"
+                    stroke="#f4efe6"
+                    strokeWidth={2}
+                  />
+                  {/* lap readout inside circle */}
+                  <text
+                    x={205}
+                    y={66}
+                    textAnchor="middle"
+                    fill="#17140f"
+                    fontSize="22"
+                    fontWeight="900"
+                    fontFamily="Archivo, sans-serif"
+                  >
+                    {String(lapsCompleted).padStart(2, "0")}
+                  </text>
+                  <text
+                    x={205}
+                    y={82}
+                    textAnchor="middle"
+                    fill="#5a544a"
+                    fontSize="9"
+                    fontFamily="IBM Plex Mono, monospace"
+                    letterSpacing="1.6"
+                  >
+                    LAPS · {Math.round(lapMetersDone)}/{lapMeters}M
+                  </text>
+                  <text
+                    x={14}
+                    y={144}
+                    fill="#5a544a"
+                    fontSize="10"
+                    fontFamily="IBM Plex Mono, monospace"
+                    letterSpacing="1.8"
+                  >
+                    TERRACE CIRCLE · {lapMeters}M LAP · {km.toFixed(2)} KM TOTAL
+                  </text>
+                </svg>
+              ) : (
+                <svg viewBox="0 0 410 150" className="block w-full" role="img" aria-label="Route trace">
+                  <path d={ROUTE} fill="none" stroke="#17140f" strokeOpacity={0.15} strokeWidth={6} strokeLinecap="round" />
+                  <motion.path
+                    d={ROUTE}
+                    fill="none"
+                    stroke="#e03c1f"
+                    strokeWidth={5}
+                    strokeLinecap="round"
+                    strokeDasharray="700"
+                    animate={{ strokeDashoffset: 700 - Math.min(700, (steps / 6000) * 700) }}
+                    transition={{ type: "spring", stiffness: 60, damping: 20 }}
+                  />
+                  <circle r={7} fill="#17140f">
+                    <animateMotion dur="18s" repeatCount="indefinite" path={ROUTE} />
+                  </circle>
+                  <text x={14} y={132} className="label" fill="#5a544a" fontSize="10" fontFamily="IBM Plex Mono, monospace" letterSpacing="1.8">
+                    RIVERSIDE LOOP · TARGET 6 000 STEPS
+                  </text>
+                </svg>
+              )}
             </div>
 
             <div className="mt-5 flex flex-wrap gap-3">
               <button
-                onClick={() => setRunning((r) => !r)}
+                type="button"
+                onClick={() => void toggleWalk()}
                 className={`px-6 py-3.5 text-[13px] font-bold tracking-[0.14em] uppercase transition-transform hover:-translate-y-0.5 ${
                   running ? "bg-ink text-paper" : "bg-vermilion text-white"
                 }`}
               >
                 {running ? "Pause walk" : elapsed > 0 ? "Resume walk" : "Start walk"}
               </button>
-              {elapsed > 0 && (
+              {(elapsed > 0 || steps > 0) && (
                 <>
                   <button
+                    type="button"
                     onClick={logWalk}
                     disabled={logging || steps < 10}
                     className="border border-ink px-6 py-3.5 text-[13px] font-bold tracking-[0.14em] uppercase hover:bg-ink hover:text-paper disabled:opacity-40"
@@ -265,10 +622,8 @@ export default function TrainPage() {
                     {logging ? "Logging…" : "Log this walk"}
                   </button>
                   <button
-                    onClick={() => {
-                      setRunning(false);
-                      setElapsed(0);
-                    }}
+                    type="button"
+                    onClick={discardWalk}
                     className="label border border-ink/30 px-4 py-3 hover:bg-ink hover:!text-paper"
                   >
                     Discard
