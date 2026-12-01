@@ -9,8 +9,7 @@ import { isNativeApp } from "@/lib/native";
 import type { Activity, Checkin, Meal } from "@/db/schema";
 import CompareSlider, { imageDiffPct } from "@/components/CompareSlider";
 
-const APK_DOWNLOAD_URL =
-  "https://github.com/Hemanthporeddy8/welllapse08/releases/latest/download/Welllapse.apk";
+const APK_DOWNLOAD_URL = "/Welllapse.apk";
 
 const emptySubscribe = () => () => {};
 

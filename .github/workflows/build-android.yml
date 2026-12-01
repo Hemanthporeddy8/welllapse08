@@ -26,10 +26,17 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Accept Android SDK licenses
+      - name: Accept Android SDK licenses & ensure API 34 SDK
         run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
-          yes | sdkmanager --licenses || true
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_DIR" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          if [ -n "$SDKMANAGER" ]; then
+            export PATH="$(dirname "$SDKMANAGER"):$SDK_DIR/platform-tools:$PATH"
+            yes | sdkmanager --sdk_root="$SDK_DIR" --licenses || true
+            sdkmanager --sdk_root="$SDK_DIR" "platforms;android-34" "build-tools;34.0.0"
+          else
+            yes | sdkmanager --licenses || true
+          fi
 
       - name: Set up Gradle 8.5
         uses: gradle/actions/setup-gradle@v4
@@ -38,7 +45,7 @@ jobs:
 
       - name: Build Debug APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Decode Release Keystore (if configured)
         id: keystore
