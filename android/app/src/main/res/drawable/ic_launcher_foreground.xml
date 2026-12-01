@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Film frame outer border -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F4EFE6"
+        android:strokeWidth="4.5"
+        android:pathData="M30,28 L78,28 L78,80 L30,80 Z" />
+    <!-- Sprocket cutouts top & bottom -->
+    <path
+        android:fillColor="#F4EFE6"
+        android:pathData="M35,32 h6 v4 h-6 z M51,32 h6 v4 h-6 z M67,32 h6 v4 h-6 z M35,72 h6 v4 h-6 z M51,72 h6 v4 h-6 z M67,72 h6 v4 h-6 z" />
+    <!-- Aperture ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F4EFE6"
+        android:strokeWidth="3.5"
+        android:pathData="M54,43 A11,11 0 1,0 54,65 A11,11 0 1,0 54,43 Z" />
+    <!-- Vermilion shutter indicator dot -->
+    <path
+        android:fillColor="#E03C1F"
+        android:pathData="M54,49.5 A4.5,4.5 0 1,0 54,58.5 A4.5,4.5 0 1,0 54,49.5 Z" />
+</vector>

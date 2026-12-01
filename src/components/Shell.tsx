@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import { dayOf, todayKey } from "@/lib/days";
+import { STORE_UPDATED_EVENT } from "@/lib/local-store";
 
 const ROUTES = [
   { key: "01", href: "/", label: "Today" },
@@ -22,18 +23,24 @@ export default function Shell() {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([api.meals(), api.activities(), api.checkins()])
-      .then(([m, a, c]) => {
-        if (!alive) return;
-        const t = todayKey();
-        const inK = m.items.filter((x) => dayOf(x.eatenAt) === t).reduce((s, x) => s + x.kcal, 0);
-        const outK = a.items.filter((x) => dayOf(x.doneAt) === t).reduce((s, x) => s + x.kcal, 0);
-        const weight = c.items[0]?.weightKg ? Number(c.items[0].weightKg) : null;
-        setReadout({ inK, outK, weight });
-      })
-      .catch(() => {});
+    const load = () => {
+      Promise.all([api.meals(), api.activities(), api.checkins()])
+        .then(([m, a, c]) => {
+          if (!alive) return;
+          const t = todayKey();
+          const inK = m.items.filter((x) => dayOf(x.eatenAt) === t).reduce((s, x) => s + x.kcal, 0);
+          const outK = a.items.filter((x) => dayOf(x.doneAt) === t).reduce((s, x) => s + x.kcal, 0);
+          const weight = c.items[0]?.weightKg ? Number(c.items[0].weightKg) : null;
+          setReadout({ inK, outK, weight });
+        })
+        .catch(() => {});
+    };
+
+    load();
+    window.addEventListener(STORE_UPDATED_EVENT, load);
     return () => {
       alive = false;
+      window.removeEventListener(STORE_UPDATED_EVENT, load);
     };
   }, [pathname]);
 

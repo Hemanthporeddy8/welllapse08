@@ -367,6 +367,18 @@ export default function TodayPage() {
           <div className="film-edge h-7 min-w-max rotate-180" />
         </div>
       </section>
+
+      <footer className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-ink/20 pt-5 pb-4">
+        <span className="label">Welllapse · Local On-Device Sheet</span>
+        <div className="flex items-center gap-5">
+          <Link href="/privacy" className="label hover:text-vermilion">
+            Privacy Policy
+          </Link>
+          <Link href="/delete-account" className="label hover:text-vermilion">
+            Delete Data
+          </Link>
+        </div>
+      </footer>
     </main>
   );
 }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_primary">#E03C1F</color>
+    <color name="brand_accent">#2C6F63</color>
+    <color name="brand_paper">#F4EFE6</color>
+    <color name="brand_stock">#E7DFD1</color>
+    <color name="brand_ink">#17140F</color>
+    <color name="brand_graphite">#5A544A</color>
+</resources>
