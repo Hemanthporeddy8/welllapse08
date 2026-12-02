@@ -207,8 +207,7 @@ export default function TodayPage() {
               {showApkDownload && (
                 <a
                   href={APK_DOWNLOAD_URL}
-                  download
-                  rel="noopener noreferrer"
+                  download="Welllapse.apk"
                   className="border border-teal bg-teal/90 px-6 py-3.5 text-[13px] font-bold tracking-[0.14em] text-paper uppercase transition-colors hover:bg-teal"
                 >
                   Download APK
