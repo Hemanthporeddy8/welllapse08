@@ -314,11 +314,7 @@ export default function TrainPage() {
       return;
     }
     saveUserProfile({
-      birthday: profile.birthday,
-      weightKg: profile.weightKg,
-      heightCm: profile.heightCm,
-      sex: profile.sex,
-      goal: profile.goal,
+      ...profile,
       stepTargetMode: "manual",
       manualStepTarget: nextSteps,
     });
@@ -330,13 +326,8 @@ export default function TrainPage() {
       return;
     }
     saveUserProfile({
-      birthday: profile.birthday,
-      weightKg: profile.weightKg,
-      heightCm: profile.heightCm,
-      sex: profile.sex,
-      goal: profile.goal,
+      ...profile,
       stepTargetMode: "auto",
-      manualStepTarget: profile.manualStepTarget,
     });
   }
 

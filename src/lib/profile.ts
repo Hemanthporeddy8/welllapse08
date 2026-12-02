@@ -5,6 +5,7 @@ export type FitnessGoal = "lose" | "maintain" | "endurance";
 export type StepTargetMode = "auto" | "manual";
 
 export type UserProfile = {
+  name: string;
   birthday: string; // YYYY-MM-DD
   weightKg: number;
   heightCm: number;
@@ -42,6 +43,7 @@ function readSnapshot(): UserProfile | null {
       return null;
     }
     cachedProfile = {
+      name: typeof parsed.name === "string" ? parsed.name : "",
       birthday: parsed.birthday,
       weightKg: parsed.weightKg,
       heightCm: parsed.heightCm,
@@ -79,8 +81,9 @@ function subscribeProfile(cb: () => void): () => void {
 export function saveUserProfile(profile: Omit<UserProfile, "updatedAt">): UserProfile {
   const full: UserProfile = {
     ...profile,
+    name: String(profile.name ?? "").trim().slice(0, 60),
     weightKg: Math.max(25, Math.min(300, Number(profile.weightKg) || 70)),
-    heightCm: Math.max(100, Math.min(250, Number(profile.heightCm) || 170)),
+    heightCm: Math.max(100, Math.min(250, Math.round(Number(profile.heightCm) || 170))),
     manualStepTarget: Math.max(
       1000,
       Math.min(50000, Math.round(Number(profile.manualStepTarget) || 8000)),
@@ -95,6 +98,17 @@ export function saveUserProfile(profile: Omit<UserProfile, "updatedAt">): UserPr
     window.dispatchEvent(new CustomEvent(PROFILE_UPDATED_EVENT));
   }
   return full;
+}
+
+export function cmToFeetInches(cm: number): { feet: number; inches: number } {
+  const totalInches = Math.round(cm / 2.54);
+  const feet = Math.floor(totalInches / 12);
+  const inches = totalInches % 12;
+  return { feet, inches };
+}
+
+export function feetInchesToCm(feet: number, inches: number): number {
+  return Math.round((feet * 12 + inches) * 2.54);
 }
 
 export function clearUserProfile(): void {

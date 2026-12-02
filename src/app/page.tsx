@@ -176,7 +176,7 @@ export default function TodayPage() {
         <div className="relative mx-auto flex min-h-[82vh] max-w-[1600px] flex-col justify-between px-5 pt-7 pb-14 md:px-10">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="label !text-paper/70">
-              Welllapse · Daily body log
+              {profile?.name ? `Welllapse · ${profile.name}` : "Welllapse · Daily body log"}
             </span>
             <div className="flex flex-wrap items-center gap-3">
               <button

@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import {
   calculateAge,
   calculateBmi,
+  cmToFeetInches,
+  feetInchesToCm,
   getStrideMeters,
   PROFILE_EDITOR_EVENT,
   recommendStepTarget,
@@ -60,9 +62,16 @@ function ProfileModal({
   canDismiss: boolean;
   onClose: () => void;
 }) {
+  const initialCm = initial?.heightCm ?? 172;
+  const initialFtIn = cmToFeetInches(initialCm);
+
+  const [name, setName] = useState(initial?.name ?? "");
   const [birthday, setBirthday] = useState(initial?.birthday ?? "1999-01-01");
   const [weightKg, setWeightKg] = useState(String(initial?.weightKg ?? 72));
-  const [heightCm, setHeightCm] = useState(String(initial?.heightCm ?? 172));
+  const [heightUnit, setHeightUnit] = useState<"cm" | "ft">("ft");
+  const [heightCm, setHeightCm] = useState(String(initialCm));
+  const [heightFeet, setHeightFeet] = useState(String(initialFtIn.feet));
+  const [heightInches, setHeightInches] = useState(String(initialFtIn.inches));
   const [sex, setSex] = useState<Sex>(initial?.sex ?? "male");
   const [goal, setGoal] = useState<FitnessGoal>(initial?.goal ?? "maintain");
   const [stepTargetMode, setStepTargetMode] = useState<StepTargetMode>(
@@ -73,8 +82,14 @@ function ProfileModal({
   );
   const [error, setError] = useState<string | null>(null);
 
+  const resolvedCm =
+    heightUnit === "ft"
+      ? feetInchesToCm(Number(heightFeet) || 0, Number(heightInches) || 0)
+      : Number(heightCm) || 0;
+
   const w = Number(weightKg) || 70;
-  const h = Number(heightCm) || 170;
+  const h = resolvedCm >= 100 && resolvedCm <= 250 ? resolvedCm : 170;
+  const ftInPreview = cmToFeetInches(h);
   const age = calculateAge(birthday);
   const bmi = calculateBmi(w, h);
   const recommendedSteps = recommendStepTarget({
@@ -85,20 +100,36 @@ function ProfileModal({
   });
   const walkStride = getStrideMeters(h, "walk");
 
+  function switchHeightUnit(next: "cm" | "ft") {
+    if (next === heightUnit) return;
+    if (next === "ft") {
+      const converted = cmToFeetInches(Number(heightCm) || 172);
+      setHeightFeet(String(converted.feet));
+      setHeightInches(String(converted.inches));
+    } else {
+      const convertedCm = feetInchesToCm(Number(heightFeet) || 5, Number(heightInches) || 8);
+      setHeightCm(String(convertedCm));
+    }
+    setHeightUnit(next);
+  }
+
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (!name.trim()) {
+      setError("Please enter your name.");
+      return;
+    }
     if (!birthday) {
       setError("Please enter your birthday.");
       return;
     }
     const parsedWeight = Number(weightKg);
-    const parsedHeight = Number(heightCm);
     if (!parsedWeight || parsedWeight < 25 || parsedWeight > 300) {
       setError("Enter a valid weight between 25 and 300 kg.");
       return;
     }
-    if (!parsedHeight || parsedHeight < 100 || parsedHeight > 250) {
-      setError("Enter a valid height between 100 and 250 cm.");
+    if (!resolvedCm || resolvedCm < 100 || resolvedCm > 250) {
+      setError("Enter a valid height (100–250 cm or 3ft 4in – 8ft 2in).");
       return;
     }
     const parsedSteps = Number(manualStepTarget) || recommendedSteps;
@@ -108,9 +139,10 @@ function ProfileModal({
     }
 
     saveUserProfile({
+      name: name.trim(),
       birthday,
       weightKg: parsedWeight,
-      heightCm: parsedHeight,
+      heightCm: resolvedCm,
       sex,
       goal,
       stepTargetMode,
@@ -143,7 +175,21 @@ function ProfileModal({
         </div>
 
         <form onSubmit={handleSave} className="mt-5 space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {/* 1. Name first */}
+          <label className="block">
+            <span className="label">Your Name</span>
+            <input
+              type="text"
+              value={name}
+              maxLength={60}
+              placeholder="Enter your name"
+              onChange={(e) => setName(e.target.value)}
+              className="mt-1.5 w-full border border-ink/30 bg-white/70 px-3 py-2.5 font-sans text-[15px] font-medium outline-none focus:border-vermilion"
+            />
+          </label>
+
+          {/* 2. Birthday, Weight, Height (ft + cm) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="label flex items-center justify-between">
                 <span>Birthday</span>
@@ -170,18 +216,80 @@ function ProfileModal({
                 className="mt-1.5 w-full border border-ink/30 bg-white/70 px-3 py-2.5 font-mono text-[14px] outline-none focus:border-vermilion"
               />
             </label>
+          </div>
 
-            <label className="block">
-              <span className="label">Height (cm)</span>
-              <input
-                type="number"
-                min={100}
-                max={250}
-                value={heightCm}
-                onChange={(e) => setHeightCm(e.target.value)}
-                className="mt-1.5 w-full border border-ink/30 bg-white/70 px-3 py-2.5 font-mono text-[14px] outline-none focus:border-vermilion"
-              />
-            </label>
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="label">
+                Height ({heightUnit === "ft" ? `${resolvedCm || "—"} cm` : `${ftInPreview.feet}′ ${ftInPreview.inches}″`})
+              </span>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  onClick={() => switchHeightUnit("ft")}
+                  className={`px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] ${
+                    heightUnit === "ft"
+                      ? "bg-ink text-paper"
+                      : "border border-ink/25 bg-paper hover:bg-ink/10"
+                  }`}
+                >
+                  ft / in
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchHeightUnit("cm")}
+                  className={`px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] ${
+                    heightUnit === "cm"
+                      ? "bg-ink text-paper"
+                      : "border border-ink/25 bg-paper hover:bg-ink/10"
+                  }`}
+                >
+                  cm
+                </button>
+              </div>
+            </div>
+
+            {heightUnit === "ft" ? (
+              <div className="mt-1.5 grid grid-cols-2 gap-3">
+                <div className="flex items-center border border-ink/30 bg-white/70 px-3 py-2">
+                  <input
+                    type="number"
+                    min={3}
+                    max={8}
+                    value={heightFeet}
+                    onChange={(e) => setHeightFeet(e.target.value)}
+                    aria-label="Height feet"
+                    className="w-full bg-transparent font-mono text-[14px] outline-none"
+                  />
+                  <span className="label ml-2">ft</span>
+                </div>
+                <div className="flex items-center border border-ink/30 bg-white/70 px-3 py-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={11}
+                    value={heightInches}
+                    onChange={(e) => setHeightInches(e.target.value)}
+                    aria-label="Height inches"
+                    className="w-full bg-transparent font-mono text-[14px] outline-none"
+                  />
+                  <span className="label ml-2">in</span>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-1.5 flex items-center border border-ink/30 bg-white/70 px-3 py-2">
+                <input
+                  type="number"
+                  min={100}
+                  max={250}
+                  value={heightCm}
+                  onChange={(e) => setHeightCm(e.target.value)}
+                  aria-label="Height centimeters"
+                  className="w-full bg-transparent font-mono text-[14px] outline-none"
+                />
+                <span className="label ml-2">cm</span>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -302,9 +410,7 @@ function ProfileModal({
             )}
           </div>
 
-          {error && (
-            <p className="font-mono text-[12px] text-vermilion">{error}</p>
-          )}
+          {error && <p className="font-mono text-[12px] text-vermilion">{error}</p>}
 
           <button
             type="submit"
