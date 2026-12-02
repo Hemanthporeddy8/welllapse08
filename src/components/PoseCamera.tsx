@@ -47,9 +47,12 @@ export default function PoseCamera({
   const [facing, setFacing] = useState<Facing>("user");
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [camError, setCamError] = useState<string | null>(null);
-  const [palmEnabled, setPalmEnabled] = useState(true);
+  // Default Palm Trigger OFF so mounting the phone or camera auto-exposure never triggers accidentally
+  const [palmEnabled, setPalmEnabled] = useState(false);
+  const [palmWarming, setPalmWarming] = useState(false);
   const [palmProgress, setPalmProgress] = useState(0);
   const [aligned, setAligned] = useState(false);
+  const [statusHint, setStatusHint] = useState<string | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [flash, setFlash] = useState(false);
 
@@ -58,8 +61,18 @@ export default function PoseCamera({
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const sampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const palmBaselineRef = useRef<[number, number, number] | null>(null);
+  const refCornerBaselineRef = useRef<[number, number, number] | null>(null);
   const palmHoldMsRef = useRef(0);
   const warmFramesRef = useRef(0);
+
+  const resetPalmCalibration = useCallback(() => {
+    palmBaselineRef.current = null;
+    refCornerBaselineRef.current = null;
+    palmHoldMsRef.current = 0;
+    warmFramesRef.current = 0;
+    setPalmProgress(0);
+    setStatusHint(null);
+  }, []);
 
   const stopCamera = useCallback(() => {
     if (countdownTimerRef.current) {
@@ -67,24 +80,21 @@ export default function PoseCamera({
       countdownTimerRef.current = null;
     }
     setCountdown(null);
-    setPalmProgress(0);
     setAligned(false);
-    palmBaselineRef.current = null;
-    palmHoldMsRef.current = 0;
-    warmFramesRef.current = 0;
+    setPalmEnabled(false);
+    setPalmWarming(false);
+    resetPalmCalibration();
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     setStream(null);
-  }, []);
+  }, [resetPalmCalibration]);
 
   const startCamera = useCallback(
     async (nextFacing: Facing = facing) => {
       setCamError(null);
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
-      palmBaselineRef.current = null;
-      palmHoldMsRef.current = 0;
-      warmFramesRef.current = 0;
+      resetPalmCalibration();
 
       try {
         const s = await navigator.mediaDevices.getUserMedia({
@@ -107,7 +117,7 @@ export default function PoseCamera({
         setCamError("Camera permission blocked or unavailable — use Upload Photo instead.");
       }
     },
-    [facing],
+    [facing, resetPalmCalibration],
   );
 
   useEffect(() => {
@@ -162,6 +172,7 @@ export default function PoseCamera({
       if (!streamRef.current || countdownTimerRef.current) return;
       setPalmProgress(0);
       palmHoldMsRef.current = 0;
+      setStatusHint(null);
       setCountdown(seconds);
       playBeep(520, 80);
 
@@ -184,7 +195,7 @@ export default function PoseCamera({
     [captureNow],
   );
 
-  // Palm target zone detector + pose alignment check
+  // Full-body alignment check + guarded Palm Trigger detector
   useEffect(() => {
     if (!stream || countdown !== null) return;
 
@@ -213,52 +224,82 @@ export default function PoseCamera({
 
       const { data } = ctx.getImageData(0, 0, sw, sh);
 
-      // 1. Check center pose alignment (upper + lower silhouette edges)
-      let upperEdges = 0;
-      let lowerEdges = 0;
-      for (let y = 12; y < 56; y += 2) {
-        for (let x = 14; x < 34; x++) {
+      // 1. Strict 3-zone body alignment check inside center pose outline (x: 16..32)
+      let headEdges = 0;
+      let torsoEdges = 0;
+      let legEdges = 0;
+      for (let y = 8; y < 58; y += 2) {
+        for (let x = 16; x < 32; x++) {
           const i = (y * sw + x) * 4;
           const p = (y * sw + (x - 1)) * 4;
           const lum = 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2];
           const pLum = 0.3 * data[p] + 0.59 * data[p + 1] + 0.11 * data[p + 2];
-          if (Math.abs(lum - pLum) > 20) {
-            if (y < 32) upperEdges += 1;
-            else lowerEdges += 1;
+          if (Math.abs(lum - pLum) > 22) {
+            if (y < 20) headEdges += 1;
+            else if (y < 40) torsoEdges += 1;
+            else legEdges += 1;
           }
         }
       }
-      setAligned(upperEdges >= 6 && lowerEdges >= 6);
+      const isPoseAligned = headEdges >= 4 && torsoEdges >= 8 && legEdges >= 6;
+      setAligned(isPoseAligned);
 
-      // 2. Option 2: Palm target box in top-right corner (x: 33..45, y: 7..21)
       if (!palmEnabled) return;
-      let rSum = 0;
-      let gSum = 0;
-      let bSum = 0;
-      let count = 0;
-      for (let y = 7; y <= 21; y++) {
-        for (let x = 33; x <= 45; x++) {
-          const idx = (y * sw + x) * 4;
-          rSum += data[idx];
-          gSum += data[idx + 1];
-          bSum += data[idx + 2];
-          count += 1;
+
+      const avgPatch = (x1: number, x2: number, y1: number, y2: number): [number, number, number] => {
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        let n = 0;
+        for (let y = y1; y <= y2; y++) {
+          for (let x = x1; x <= x2; x++) {
+            const idx = (y * sw + x) * 4;
+            r += data[idx];
+            g += data[idx + 1];
+            b += data[idx + 2];
+            n += 1;
+          }
         }
-      }
-      const rAvg = rSum / count;
-      const gAvg = gSum / count;
-      const bAvg = bSum / count;
+        return [r / n, g / n, b / n];
+      };
+
+      const palmCur = avgPatch(33, 45, 7, 21);
+      const refCur = avgPatch(3, 15, 7, 21);
 
       warmFramesRef.current += 1;
-      if (!palmBaselineRef.current || warmFramesRef.current <= 6) {
-        palmBaselineRef.current = [rAvg, gAvg, bAvg];
+      // 2.0s settle warmup (~16 frames) so camera exposure & mounting movement stabilize
+      if (!palmBaselineRef.current || !refCornerBaselineRef.current || warmFramesRef.current <= 16) {
+        palmBaselineRef.current = palmCur;
+        refCornerBaselineRef.current = refCur;
+        setPalmWarming(true);
+        return;
+      }
+      setPalmWarming(false);
+
+      const colorDiff = (a: [number, number, number], b: [number, number, number]) =>
+        (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])) / 3;
+
+      const palmDiff = colorDiff(palmCur, palmBaselineRef.current);
+      const refDiff = colorDiff(refCur, refCornerBaselineRef.current);
+
+      // If the opposite corner also shifted, camera moved or exposure jumped — recalibrate instead of triggering
+      if (refDiff > 16) {
+        palmBaselineRef.current = palmCur;
+        refCornerBaselineRef.current = refCur;
+        palmHoldMsRef.current = 0;
+        setPalmProgress(0);
+        setStatusHint("Camera moved — recalibrating");
         return;
       }
 
-      const [br, bg, bb] = palmBaselineRef.current;
-      const diff = (Math.abs(rAvg - br) + Math.abs(gAvg - bg) + Math.abs(bAvg - bb)) / 3;
-
-      if (diff > 22) {
+      if (palmDiff > 36) {
+        if (!isPoseAligned) {
+          palmHoldMsRef.current = 0;
+          setPalmProgress(0);
+          setStatusHint("Stand inside full-body outline first");
+          return;
+        }
+        setStatusHint(null);
         palmHoldMsRef.current = Math.min(750, palmHoldMsRef.current + 120);
         const pct = Math.round((palmHoldMsRef.current / 750) * 100);
         setPalmProgress(pct);
@@ -266,12 +307,19 @@ export default function PoseCamera({
           startTimer(5);
         }
       } else {
-        // Slowly adapt baseline to natural lighting shifts when zone is empty
-        if (diff < 12) {
+        setStatusHint(null);
+        if (palmDiff < 12) {
+          const [br, bg, bb] = palmBaselineRef.current;
           palmBaselineRef.current = [
-            br * 0.96 + rAvg * 0.04,
-            bg * 0.96 + gAvg * 0.04,
-            bb * 0.96 + bAvg * 0.04,
+            br * 0.96 + palmCur[0] * 0.04,
+            bg * 0.96 + palmCur[1] * 0.04,
+            bb * 0.96 + palmCur[2] * 0.04,
+          ];
+          const [rr, rg, rb] = refCornerBaselineRef.current;
+          refCornerBaselineRef.current = [
+            rr * 0.96 + refCur[0] * 0.04,
+            rg * 0.96 + refCur[1] * 0.04,
+            rb * 0.96 + refCur[2] * 0.04,
           ];
         }
         palmHoldMsRef.current = Math.max(0, palmHoldMsRef.current - 150);
@@ -281,6 +329,18 @@ export default function PoseCamera({
 
     return () => clearInterval(id);
   }, [stream, countdown, palmEnabled, facing, startTimer]);
+
+  function togglePalm() {
+    if (!palmEnabled) {
+      resetPalmCalibration();
+      setPalmWarming(true);
+      setPalmEnabled(true);
+    } else {
+      setPalmEnabled(false);
+      setPalmWarming(false);
+      resetPalmCalibration();
+    }
+  }
 
   function flipCamera() {
     const next: Facing = facing === "user" ? "environment" : "user";
@@ -321,7 +381,7 @@ export default function PoseCamera({
           <div className="checker flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center">
             <span className="label !text-paper/70">Pose Guide Camera</span>
             <p className="max-w-[28ch] font-serif text-xl leading-tight text-paper/90 italic">
-              Mount your phone, match the outline, and trigger with a 5s timer or your palm.
+              Mount your phone, stand inside the outline, then tap 5s Timer or turn on Palm.
             </p>
           </div>
         )}
@@ -333,14 +393,12 @@ export default function PoseCamera({
             className="pointer-events-none absolute inset-0 h-full w-full"
             aria-hidden="true"
           >
-            {/* Outer corner ticks */}
             <path
               d="M24,42 L24,24 L42,24 M258,24 L276,24 L276,42 M24,358 L24,376 L42,376 M258,376 L276,376 L276,358"
               fill="none"
               stroke={aligned ? "#2c6f63" : "#e03c1f"}
               strokeWidth="2.5"
             />
-            {/* Head outline */}
             <ellipse
               cx="150"
               cy="64"
@@ -352,7 +410,6 @@ export default function PoseCamera({
               strokeWidth="2"
               strokeDasharray="6 4"
             />
-            {/* Shoulders, arms, torso & legs outline */}
             <path
               d="M124,96 Q150,90 176,96 L204,114 L216,204 L200,208 L190,140 L184,218 L186,354 L164,354 L154,240 L146,240 L136,354 L114,354 L116,218 L110,140 L100,208 L84,204 L96,114 Z"
               fill="none"
@@ -361,7 +418,6 @@ export default function PoseCamera({
               strokeWidth="2"
               strokeDasharray="7 5"
             />
-            {/* Foot stance markers */}
             <line
               x1="104"
               y1="362"
@@ -374,14 +430,18 @@ export default function PoseCamera({
           </svg>
         )}
 
-        {/* Option 2: Palm Trigger Corner Target Box */}
+        {/* Option 2: Palm Trigger Corner Target Box (only when armed) */}
         {stream && palmEnabled && countdown === null && (
           <div className="pointer-events-none absolute top-[10%] right-[6%] flex h-[22%] w-[26%] flex-col items-center justify-center border-2 border-dashed border-paper/85 bg-ink/45 p-1.5 text-center backdrop-blur-[1px]">
             <span className="font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-paper">
-              {palmProgress > 0 ? "Hold Palm…" : "Palm Zone"}
+              {palmWarming ? "Calibrating…" : palmProgress > 0 ? "Hold Palm…" : "Palm Zone"}
             </span>
             <span className="mt-0.5 font-mono text-[8px] text-paper/75">
-              {palmProgress > 0 ? `${palmProgress}%` : "Hold 0.8s → 5s"}
+              {palmWarming
+                ? "Keep still 2s"
+                : palmProgress > 0
+                  ? `${palmProgress}%`
+                  : "Align + Hold 0.8s"}
             </span>
             <div className="mt-1.5 h-1.5 w-full overflow-hidden bg-paper/25">
               <div
@@ -398,6 +458,9 @@ export default function PoseCamera({
             <span className="label bg-ink/80 px-2 py-1 !text-paper">
               {aligned ? "Pose aligned" : "Match outline"} · {facing === "user" ? "Front" : "Rear"}
             </span>
+            {statusHint && (
+              <span className="label bg-vermilion px-2 py-1 !text-white">{statusHint}</span>
+            )}
           </div>
         )}
 
@@ -405,7 +468,7 @@ export default function PoseCamera({
         {countdown !== null && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-ink/45 backdrop-blur-[1px]">
             <span className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-paper">
-              Step into the outline
+              Hold pose inside outline
             </span>
             <span className="num mt-2 text-[96px] leading-none text-vermilion drop-shadow">
               {countdown}
@@ -455,7 +518,7 @@ export default function PoseCamera({
             </button>
             <button
               type="button"
-              onClick={() => setPalmEnabled((p) => !p)}
+              onClick={togglePalm}
               className={`px-3 py-3 font-mono text-[11px] uppercase tracking-[0.1em] ${
                 palmEnabled
                   ? "bg-teal text-paper"
