@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import { dayOf, todayKey } from "@/lib/days";
 import { STORE_UPDATED_EVENT } from "@/lib/local-store";
+import { PROFILE_UPDATED_EVENT, useUserProfile } from "@/lib/profile";
 
 const ROUTES = [
   { key: "01", href: "/", label: "Today" },
@@ -17,6 +18,7 @@ const ROUTES = [
 
 export default function Shell() {
   const pathname = usePathname();
+  const { profile } = useUserProfile();
   const [readout, setReadout] = useState<{ inK: number; outK: number; weight: number | null } | null>(
     null,
   );
@@ -30,7 +32,9 @@ export default function Shell() {
           const t = todayKey();
           const inK = m.items.filter((x) => dayOf(x.eatenAt) === t).reduce((s, x) => s + x.kcal, 0);
           const outK = a.items.filter((x) => dayOf(x.doneAt) === t).reduce((s, x) => s + x.kcal, 0);
-          const weight = c.items[0]?.weightKg ? Number(c.items[0].weightKg) : null;
+          const weight = c.items[0]?.weightKg
+            ? Number(c.items[0].weightKg)
+            : (profile?.weightKg ?? null);
           setReadout({ inK, outK, weight });
         })
         .catch(() => {});
@@ -38,11 +42,13 @@ export default function Shell() {
 
     load();
     window.addEventListener(STORE_UPDATED_EVENT, load);
+    window.addEventListener(PROFILE_UPDATED_EVENT, load);
     return () => {
       alive = false;
       window.removeEventListener(STORE_UPDATED_EVENT, load);
+      window.removeEventListener(PROFILE_UPDATED_EVENT, load);
     };
-  }, [pathname]);
+  }, [pathname, profile]);
 
   const net = readout ? readout.inK - readout.outK : null;
 

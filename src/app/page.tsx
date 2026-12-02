@@ -6,6 +6,8 @@ import { motion } from "framer-motion";
 import { api } from "@/lib/client";
 import { dayLabel, fullDay, todayKey, shiftDay, dayOf } from "@/lib/days";
 import { isNativeApp } from "@/lib/native";
+import { STORE_UPDATED_EVENT } from "@/lib/local-store";
+import { getEffectiveStepTarget, openProfileEditor, useUserProfile } from "@/lib/profile";
 import type { Activity, Checkin, Meal } from "@/db/schema";
 import CompareSlider, { imageDiffPct } from "@/components/CompareSlider";
 
@@ -23,6 +25,8 @@ export default function TodayPage() {
   const [data, setData] = useState<Ledger | null>(null);
   const [diff, setDiff] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const { profile } = useUserProfile();
+  const stepTarget = getEffectiveStepTarget(profile);
   const showApkDownload = useSyncExternalStore(
     emptySubscribe,
     () => !isNativeApp(),
@@ -34,14 +38,19 @@ export default function TodayPage() {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([api.checkins(), api.meals(), api.activities()])
-      .then(([c, m, a]) => {
-        if (!alive) return;
-        setData({ checkins: c.items, meals: m.items, activities: a.items });
-      })
-      .catch(() => alive && setErr("Could not reach the darkroom. Is the database up?"));
+    const load = () => {
+      Promise.all([api.checkins(), api.meals(), api.activities()])
+        .then(([c, m, a]) => {
+          if (!alive) return;
+          setData({ checkins: c.items, meals: m.items, activities: a.items });
+        })
+        .catch(() => alive && setErr("Could not reach local storage."));
+    };
+    load();
+    window.addEventListener(STORE_UPDATED_EVENT, load);
     return () => {
       alive = false;
+      window.removeEventListener(STORE_UPDATED_EVENT, load);
     };
   }, []);
 
@@ -165,13 +174,24 @@ export default function TodayPage() {
         <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-transparent to-ink/40" />
 
         <div className="relative mx-auto flex min-h-[82vh] max-w-[1600px] flex-col justify-between px-5 pt-7 pb-14 md:px-10">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="label !text-paper/70">
               Welllapse · Daily body log
             </span>
-            <span className="label !text-paper/70 text-right">
-              {fullDay(t)}
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={openProfileEditor}
+                className="label border border-paper/35 px-2.5 py-1 !text-paper/90 transition-colors hover:border-paper hover:bg-paper hover:!text-ink"
+              >
+                {profile
+                  ? `${profile.weightKg}kg · ${profile.heightCm}cm · Edit`
+                  : "Set Body Profile"}
+              </button>
+              <span className="label !text-paper/70 text-right">
+                {fullDay(t)}
+              </span>
+            </div>
           </div>
 
           <div className="max-w-full">
@@ -220,7 +240,11 @@ export default function TodayPage() {
             <HeroStat label="Frames on sheet" value={data ? String(data.checkins.length) : "—"} unit="shots" />
             <HeroStat label="Streak" value={ledger ? String(ledger.streak) : "—"} unit="days" />
             <HeroStat label="Energy in" value={ledger ? ledger.eaten.toLocaleString() : "—"} unit="kcal" />
-            <HeroStat label="Steps" value={ledger ? ledger.steps.toLocaleString() : "—"} unit="steps" />
+            <HeroStat
+              label="Steps today"
+              value={ledger ? ledger.steps.toLocaleString() : "—"}
+              unit={`/ ${stepTarget.toLocaleString()}`}
+            />
           </div>
         </div>
       </header>

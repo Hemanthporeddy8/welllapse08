@@ -1,10 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { motion } from "framer-motion";
 import { api } from "@/lib/client";
 import { dayOf, todayKey } from "@/lib/days";
-import type { Activity, Checkin } from "@/db/schema";
+import {
+  getEffectiveStepTarget,
+  getStrideMeters,
+  openProfileEditor,
+  recommendStepTarget,
+  saveUserProfile,
+  useUserProfile,
+} from "@/lib/profile";
+import type { Activity } from "@/db/schema";
 import ExerciseFigure from "@/components/ExerciseFigure";
 
 const CARDIO = [
@@ -25,9 +32,6 @@ const LIFTS = [
   { name: "Plank", kind: "plank", met: 3.0, sets: 3, reps: 1, kg: 0 },
 ] as const;
 
-const ROUTE =
-  "M12 96 C 44 84, 52 44, 88 46 C 124 48, 128 92, 164 92 C 200 92, 214 52, 250 60 C 286 68, 284 116, 320 112 C 352 108, 366 74, 396 82";
-
 const WALK_STORAGE_KEY = "welllapse:active-walk";
 
 function subscribeOnline(cb: () => void) {
@@ -39,14 +43,14 @@ function subscribeOnline(cb: () => void) {
   };
 }
 
-type TrackMode = "terrace" | "loop";
+type ActivityMode = "walk" | "run" | "terrace";
 type StepSource = "sensor" | "timer";
 
 type PersistedWalk = {
   running: boolean;
   startedAtMs: number | null;
   accumulatedMs: number;
-  trackMode: TrackMode;
+  trackMode: ActivityMode;
   lapMeters: number;
   stepSource: StepSource;
   sensorSteps: number;
@@ -55,11 +59,15 @@ type PersistedWalk = {
 
 export default function TrainPage() {
   const [activities, setActivities] = useState<Activity[]>([]);
-  const [weight, setWeight] = useState(75);
+  const [checkinWeight, setCheckinWeight] = useState<number | null>(null);
+  const { profile } = useUserProfile();
+  const weight = checkinWeight ?? profile?.weightKg ?? 75;
+  const stepTarget = getEffectiveStepTarget(profile);
+  const recommendedTarget = profile ? recommendStepTarget(profile) : 8000;
   const t = todayKey();
 
-  // walk tracker (persisted across offline reloads & screen locks)
-  const [trackMode, setTrackMode] = useState<TrackMode>("terrace");
+  // walk / run step tracker (persisted across offline reloads & screen locks)
+  const [trackMode, setTrackMode] = useState<ActivityMode>("walk");
   const [lapMeters, setLapMeters] = useState(40);
   const [stepSource, setStepSource] = useState<StepSource>("sensor");
   const [running, setRunning] = useState(false);
@@ -99,12 +107,12 @@ export default function TrainPage() {
       .then(([a, c]) => {
         setActivities(a.items);
         const latest = c.items.find((x) => x.weightKg);
-        if (latest) setWeight(Number(latest.weightKg));
+        if (latest) setCheckinWeight(Number(latest.weightKg));
       })
       .catch(() => {});
   }, []);
 
-  // Rehydrate any in-progress offline terrace walk from localStorage after mount
+  // Rehydrate any in-progress offline walk/run from localStorage after mount
   useEffect(() => {
     let active = true;
     Promise.resolve().then(() => {
@@ -113,7 +121,11 @@ export default function TrainPage() {
         const raw = localStorage.getItem(WALK_STORAGE_KEY);
         if (raw) {
           const saved = JSON.parse(raw) as Partial<PersistedWalk>;
-          if (saved.trackMode === "terrace" || saved.trackMode === "loop") {
+          if (
+            saved.trackMode === "walk" ||
+            saved.trackMode === "run" ||
+            saved.trackMode === "terrace"
+          ) {
             setTrackMode(saved.trackMode);
           }
           if (typeof saved.lapMeters === "number" && saved.lapMeters >= 15 && saved.lapMeters <= 150) {
@@ -245,24 +257,88 @@ export default function TrainPage() {
 
   const sensorActive = running && stepSource === "sensor" && sensorDetected;
 
+  const todayLog = activities.filter((a) => dayOf(a.doneAt) === t);
+  const todayKcal = todayLog.reduce((s, a) => s + a.kcal, 0);
+  const loggedStepsToday = todayLog.reduce((s, a) => s + a.steps, 0);
+
   const elapsedMs = accumulatedMs + (running && startedAtMs != null ? Math.max(0, nowMs - startedAtMs) : 0);
   const elapsed = elapsedMs / 1000;
   const timerSteps = Math.floor((elapsed / 60) * cadence);
   const steps = stepSource === "sensor" ? sensorSteps : timerSteps;
+  const totalStepsToday = loggedStepsToday + steps;
+  const targetPct = Math.min(100, Math.round((totalStepsToday / Math.max(1, stepTarget)) * 100));
+  const loggedPct = Math.min(100, (loggedStepsToday / Math.max(1, stepTarget)) * 100);
+  const activePct = Math.min(100 - loggedPct, (steps / Math.max(1, stepTarget)) * 100);
+
   const liveCadence =
     stepSource === "sensor" && elapsed > 5
-      ? Math.max(40, Math.min(180, Math.round((steps / elapsed) * 60)))
+      ? Math.max(40, Math.min(200, Math.round((steps / elapsed) * 60)))
       : cadence;
-  const meters = steps * 0.762;
+  const strideM = getStrideMeters(profile?.heightCm, trackMode);
+  const meters = steps * strideM;
   const km = meters / 1000;
+  const paceMinPerKm = km > 0.02 && elapsed > 5 ? elapsed / 60 / km : null;
   const lapsCompleted = Math.floor(meters / lapMeters);
   const lapMetersDone = meters % lapMeters;
   const lapProgress = lapMeters > 0 ? lapMetersDone / lapMeters : 0;
-  const walkMet = liveCadence < 100 ? 2.8 : liveCadence < 118 ? 3.3 : 4.0;
-  const walkKcal = walkMet * weight * (elapsed / 3600);
+
+  const activeMet =
+    trackMode === "run"
+      ? liveCadence < 145
+        ? 8.0
+        : liveCadence < 165
+          ? 9.5
+          : 11.0
+      : liveCadence < 100
+        ? 2.8
+        : liveCadence < 118
+          ? 3.5
+          : 4.3;
+  const walkKcal = activeMet * weight * (elapsed / 3600);
 
   const fmt = (s: number) =>
     `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+  function switchActivityMode(next: ActivityMode) {
+    setTrackMode(next);
+    if (next === "run" && cadence < 140) {
+      setCadence(158);
+    } else if (next !== "run" && cadence > 140) {
+      setCadence(112);
+    }
+  }
+
+  function updateManualTarget(nextSteps: number) {
+    if (!profile) {
+      openProfileEditor();
+      return;
+    }
+    saveUserProfile({
+      birthday: profile.birthday,
+      weightKg: profile.weightKg,
+      heightCm: profile.heightCm,
+      sex: profile.sex,
+      goal: profile.goal,
+      stepTargetMode: "manual",
+      manualStepTarget: nextSteps,
+    });
+  }
+
+  function setTargetAuto() {
+    if (!profile) {
+      openProfileEditor();
+      return;
+    }
+    saveUserProfile({
+      birthday: profile.birthday,
+      weightKg: profile.weightKg,
+      heightCm: profile.heightCm,
+      sex: profile.sex,
+      goal: profile.goal,
+      stepTargetMode: "auto",
+      manualStepTarget: profile.manualStepTarget,
+    });
+  }
 
   async function toggleWalk() {
     if (running) {
@@ -312,10 +388,17 @@ export default function TrainPage() {
       const detail =
         trackMode === "terrace"
           ? `${km.toFixed(2)} km · ${lapsCompleted} laps (${lapMeters}m circle)`
-          : `${km.toFixed(2)} km @ ${liveCadence} spm`;
+          : trackMode === "run"
+            ? `${km.toFixed(2)} km · ${steps.toLocaleString()} steps @ ${liveCadence} spm`
+            : `${km.toFixed(2)} km · ${steps.toLocaleString()} steps`;
       const res = await api.addActivity({
-        kind: "walk",
-        name: trackMode === "terrace" ? "Terrace walk" : "Walk",
+        kind: trackMode === "run" ? "run" : "walk",
+        name:
+          trackMode === "terrace"
+            ? "Terrace walk"
+            : trackMode === "run"
+              ? "Run"
+              : "Normal walk",
         kcal: Math.round(walkKcal),
         durationMin: Math.max(1, Math.round(elapsed / 60)),
         steps,
@@ -375,9 +458,6 @@ export default function TrainPage() {
     setSession([]);
   }
 
-  const todayLog = activities.filter((a) => dayOf(a.doneAt) === t);
-  const todayKcal = todayLog.reduce((s, a) => s + a.kcal, 0);
-
   return (
     <main className="overflow-x-clip pb-28">
       {/* header band */}
@@ -406,33 +486,154 @@ export default function TrainPage() {
         </div>
       </section>
 
-      {/* walking tracker */}
-      <section className="mx-auto max-w-[1600px] px-6 py-14 md:px-10">
+      {/* step counter & walk / run tracker */}
+      <section className="mx-auto max-w-[1600px] px-5 py-12 md:px-10">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-ink pb-3">
           <div>
             <p className="label">
-              4.1 — Walking tracker ·{" "}
+              4.1 — Daily step counter ·{" "}
               <span className={isOnline ? "text-teal" : "text-vermilion"}>
                 {isOnline ? "Offline-ready" : "Offline · saving locally"}
               </span>
             </p>
-            <h2 className="mt-2 text-[clamp(1.8rem,4vw,3rem)] font-black tracking-[-0.04em] uppercase">
-              {trackMode === "terrace" ? "Terrace circle" : "Cadence to calories"}
+            <h2 className="mt-2 text-[clamp(1.7rem,4vw,3rem)] font-black tracking-[-0.04em] uppercase">
+              {trackMode === "run"
+                ? "Running"
+                : trackMode === "terrace"
+                  ? "Terrace circle"
+                  : "Normal walk"}
             </h2>
           </div>
           <p className="label max-w-[36ch] text-right">
-            kcal = MET × {weight.toFixed(0)} kg × hours · 0.762 m per stride
+            kcal = MET × {weight.toFixed(0)} kg × hours · {strideM.toFixed(2)} m stride
           </p>
         </div>
 
+        {/* Daily step target summary & Auto/Manual control */}
+        <div className="mt-6 border border-ink/25 bg-stock/60 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="label">Today&apos;s step counter</p>
+              <p className="mt-1 flex flex-wrap items-baseline gap-2">
+                <span className="num text-[clamp(2rem,5vw,3rem)] leading-none">
+                  {totalStepsToday.toLocaleString()}
+                </span>
+                <span className="font-mono text-[13px] text-graphite">
+                  / {stepTarget.toLocaleString()} steps ({targetPct}%)
+                </span>
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={setTargetAuto}
+                className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.1em] ${
+                  !profile || profile.stepTargetMode === "auto"
+                    ? "bg-ink text-paper"
+                    : "border border-ink/25 bg-paper text-ink hover:bg-ink/10"
+                }`}
+              >
+                Auto ({recommendedTarget.toLocaleString()})
+              </button>
+              <button
+                type="button"
+                onClick={() => updateManualTarget(profile?.manualStepTarget ?? stepTarget)}
+                className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.1em] ${
+                  profile?.stepTargetMode === "manual"
+                    ? "bg-ink text-paper"
+                    : "border border-ink/25 bg-paper text-ink hover:bg-ink/10"
+                }`}
+              >
+                Manual
+              </button>
+              <button
+                type="button"
+                onClick={openProfileEditor}
+                className="border border-ink/25 bg-paper px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-ink hover:border-vermilion hover:text-vermilion"
+              >
+                Body Stats
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-3 flex h-3 w-full overflow-hidden border border-ink/20 bg-paper">
+            <div
+              className="h-full bg-teal transition-all"
+              style={{ width: `${loggedPct}%` }}
+              title={`Logged today: ${loggedStepsToday.toLocaleString()} steps`}
+            />
+            <div
+              className="h-full bg-vermilion transition-all"
+              style={{ width: `${activePct}%` }}
+              title={`Active session: ${steps.toLocaleString()} steps`}
+            />
+          </div>
+
+          {profile?.stepTargetMode === "manual" && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="label">Set target:</span>
+              {[5000, 8000, 10000, 12000].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => updateManualTarget(preset)}
+                  className={`px-2.5 py-1 font-mono text-[11px] ${
+                    stepTarget === preset
+                      ? "bg-teal text-paper"
+                      : "border border-ink/25 bg-paper hover:bg-ink/10"
+                  }`}
+                >
+                  {preset.toLocaleString()}
+                </button>
+              ))}
+              <input
+                type="number"
+                step={500}
+                min={1000}
+                max={50000}
+                value={stepTarget}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (v >= 1000 && v <= 50000) updateManualTarget(v);
+                }}
+                aria-label="Custom daily step target"
+                className="w-24 border border-ink/30 bg-white/80 px-2.5 py-1 font-mono text-[12px] outline-none focus:border-teal"
+              />
+            </div>
+          )}
+        </div>
+
         <div className="mt-8 grid gap-10 lg:grid-cols-[1.1fr_1fr]">
-          <div className="border border-ink/25 bg-white/40 p-6">
-            {/* track & step source toggles */}
+          <div className="border border-ink/25 bg-white/40 p-5 sm:p-6">
+            {/* activity mode & step source toggles */}
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-ink/15 pb-4">
               <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setTrackMode("terrace")}
+                  onClick={() => switchActivityMode("walk")}
+                  className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors ${
+                    trackMode === "walk"
+                      ? "bg-ink text-paper"
+                      : "border border-ink/25 text-ink hover:bg-ink/10"
+                  }`}
+                >
+                  Normal Walk
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchActivityMode("run")}
+                  className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors ${
+                    trackMode === "run"
+                      ? "bg-vermilion text-white"
+                      : "border border-ink/25 text-ink hover:bg-ink/10"
+                  }`}
+                >
+                  Running
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchActivityMode("terrace")}
                   className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors ${
                     trackMode === "terrace"
                       ? "bg-ink text-paper"
@@ -440,17 +641,6 @@ export default function TrainPage() {
                   }`}
                 >
                   Terrace Circle
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTrackMode("loop")}
-                  className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors ${
-                    trackMode === "loop"
-                      ? "bg-ink text-paper"
-                      : "border border-ink/25 text-ink hover:bg-ink/10"
-                  }`}
-                >
-                  Riverside Loop
                 </button>
               </div>
 
@@ -480,14 +670,10 @@ export default function TrainPage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-end gap-8">
-              <Readout label="Elapsed" value={fmt(elapsed)} big />
-              <Readout label="Steps" value={steps.toLocaleString()} />
-              {trackMode === "terrace" ? (
-                <Readout label="Laps" value={String(lapsCompleted)} unit={`× ${lapMeters}m`} />
-              ) : (
-                <Readout label="Distance" value={km.toFixed(2)} unit="km" />
-              )}
+            <div className="flex flex-wrap items-end gap-6 sm:gap-8">
+              <Readout label="Steps" value={steps.toLocaleString()} big />
+              <Readout label="Elapsed" value={fmt(elapsed)} />
+              <Readout label="Distance" value={km.toFixed(2)} unit="km" />
               <Readout
                 label="Burned"
                 value={Math.round(walkKcal).toString()}
@@ -499,7 +685,7 @@ export default function TrainPage() {
             {trackMode === "terrace" && (
               <div className="mt-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="label">Terrace circle perimeter</span>
+                  <span className="label">Terrace circle size ({lapsCompleted} laps done)</span>
                   <div className="flex items-center gap-1">
                     {[20, 35, 50, 80].map((m) => (
                       <button
@@ -533,15 +719,15 @@ export default function TrainPage() {
             {stepSource === "timer" ? (
               <div className="mt-5">
                 <div className="flex items-baseline justify-between">
-                  <span className="label">Cadence</span>
+                  <span className="label">Cadence ({trackMode === "run" ? "Running" : "Walking"})</span>
                   <span className="font-mono text-[13px]">
-                    {cadence} spm · {walkMet.toFixed(1)} MET
+                    {cadence} spm · {activeMet.toFixed(1)} MET
                   </span>
                 </div>
                 <input
                   type="range"
-                  min={80}
-                  max={150}
+                  min={trackMode === "run" ? 130 : 80}
+                  max={trackMode === "run" ? 195 : 150}
                   value={cadence}
                   onChange={(e) => setCadence(Number(e.target.value))}
                   className="mt-2 w-full accent-[#e03c1f]"
@@ -553,12 +739,12 @@ export default function TrainPage() {
                 <span className="label">
                   {running
                     ? sensorActive
-                      ? "Phone motion sensor active · walk your terrace circle"
-                      : "Waiting for footsteps — move with phone or switch to Cadence Timer"
-                    : "Motion sensor ready · counts real footsteps offline without GPS"}
+                      ? `Sensor active · counting real ${trackMode === "run" ? "running" : "walking"} steps`
+                      : "Waiting for 2 rhythmic steps — start moving or switch to Cadence Timer"
+                    : "Motion sensor ready · counts real footsteps offline"}
                 </span>
                 <span className="font-mono text-[12px]">
-                  {liveCadence} spm · {km.toFixed(2)} km
+                  {liveCadence} spm{paceMinPerKm ? ` · ${paceMinPerKm.toFixed(1)} min/km` : ""}
                 </span>
               </div>
             )}
@@ -566,10 +752,8 @@ export default function TrainPage() {
             <div className="mt-6 overflow-hidden border border-ink/15 bg-paper">
               {trackMode === "terrace" ? (
                 <svg viewBox="0 0 410 156" className="block w-full" role="img" aria-label="Terrace circular walking track">
-                  {/* outer & inner circle boundaries */}
                   <circle cx={205} cy={72} r={52} fill="none" stroke="#17140f" strokeOpacity={0.14} strokeWidth={10} />
                   <circle cx={205} cy={72} r={41} fill="none" stroke="#17140f" strokeOpacity={0.08} strokeWidth={1} strokeDasharray="4 4" />
-                  {/* lap progress arc */}
                   <circle
                     cx={205}
                     cy={72}
@@ -582,7 +766,6 @@ export default function TrainPage() {
                     strokeDashoffset={326.73 * (1 - lapProgress)}
                     transform="rotate(-90 205 72)"
                   />
-                  {/* walker dot orbiting the terrace circle */}
                   <circle
                     cx={205 + 52 * Math.cos(lapProgress * 2 * Math.PI - Math.PI / 2)}
                     cy={72 + 52 * Math.sin(lapProgress * 2 * Math.PI - Math.PI / 2)}
@@ -591,17 +774,16 @@ export default function TrainPage() {
                     stroke="#f4efe6"
                     strokeWidth={2}
                   />
-                  {/* lap readout inside circle */}
                   <text
                     x={205}
                     y={66}
                     textAnchor="middle"
                     fill="#17140f"
-                    fontSize="22"
+                    fontSize="20"
                     fontWeight="900"
                     fontFamily="Archivo, sans-serif"
                   >
-                    {String(lapsCompleted).padStart(2, "0")}
+                    {steps.toLocaleString()}
                   </text>
                   <text
                     x={205}
@@ -610,9 +792,9 @@ export default function TrainPage() {
                     fill="#5a544a"
                     fontSize="9"
                     fontFamily="IBM Plex Mono, monospace"
-                    letterSpacing="1.6"
+                    letterSpacing="1.4"
                   >
-                    LAPS · {Math.round(lapMetersDone)}/{lapMeters}M
+                    STEPS · {lapsCompleted} LAPS ({Math.round(lapMetersDone)}/{lapMeters}M)
                   </text>
                   <text
                     x={14}
@@ -620,31 +802,40 @@ export default function TrainPage() {
                     fill="#5a544a"
                     fontSize="10"
                     fontFamily="IBM Plex Mono, monospace"
-                    letterSpacing="1.8"
+                    letterSpacing="1.6"
                   >
-                    TERRACE CIRCLE · {lapMeters}M LAP · {km.toFixed(2)} KM TOTAL
+                    TERRACE CIRCLE · {totalStepsToday.toLocaleString()} / {stepTarget.toLocaleString()} DAILY STEPS
                   </text>
                 </svg>
               ) : (
-                <svg viewBox="0 0 410 150" className="block w-full" role="img" aria-label="Route trace">
-                  <path d={ROUTE} fill="none" stroke="#17140f" strokeOpacity={0.15} strokeWidth={6} strokeLinecap="round" />
-                  <motion.path
-                    d={ROUTE}
-                    fill="none"
-                    stroke="#e03c1f"
-                    strokeWidth={5}
-                    strokeLinecap="round"
-                    strokeDasharray="700"
-                    animate={{ strokeDashoffset: 700 - Math.min(700, (steps / 6000) * 700) }}
-                    transition={{ type: "spring", stiffness: 60, damping: 20 }}
-                  />
-                  <circle r={7} fill="#17140f">
-                    <animateMotion dur="18s" repeatCount="indefinite" path={ROUTE} />
-                  </circle>
-                  <text x={14} y={132} className="label" fill="#5a544a" fontSize="10" fontFamily="IBM Plex Mono, monospace" letterSpacing="1.8">
-                    RIVERSIDE LOOP · TARGET 6 000 STEPS
-                  </text>
-                </svg>
+                <div className="p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="label">
+                      {trackMode === "run" ? "Running stride" : "Walking stride"} · {strideM.toFixed(2)} m
+                    </span>
+                    <span className="font-mono text-[12px] font-semibold">
+                      {totalStepsToday.toLocaleString()} / {stepTarget.toLocaleString()} steps
+                    </span>
+                  </div>
+                  <div className="mt-3 h-4 w-full overflow-hidden border border-ink/20 bg-stock">
+                    <div
+                      className={`h-full transition-all ${
+                        trackMode === "run" ? "bg-vermilion" : "bg-teal"
+                      }`}
+                      style={{ width: `${targetPct}%` }}
+                    />
+                  </div>
+                  <div className="mt-2 flex items-center justify-between">
+                    <span className="label">
+                      {trackMode === "run" && paceMinPerKm
+                        ? `Pace ${paceMinPerKm.toFixed(1)} min/km`
+                        : `${km.toFixed(2)} km this session`}
+                    </span>
+                    <span className="label">
+                      {Math.max(0, stepTarget - totalStepsToday).toLocaleString()} steps remaining
+                    </span>
+                  </div>
+                </div>
               )}
             </div>
 
@@ -656,7 +847,17 @@ export default function TrainPage() {
                   running ? "bg-ink text-paper" : "bg-vermilion text-white"
                 }`}
               >
-                {running ? "Pause walk" : elapsed > 0 ? "Resume walk" : "Start walk"}
+                {running
+                  ? trackMode === "run"
+                    ? "Pause run"
+                    : "Pause walk"
+                  : elapsed > 0
+                    ? trackMode === "run"
+                      ? "Resume run"
+                      : "Resume walk"
+                    : trackMode === "run"
+                      ? "Start run"
+                      : "Start walk"}
               </button>
               {(elapsed > 0 || steps > 0) && (
                 <>
@@ -666,7 +867,11 @@ export default function TrainPage() {
                     disabled={logging || steps < 10}
                     className="border border-ink px-6 py-3.5 text-[13px] font-bold tracking-[0.14em] uppercase hover:bg-ink hover:text-paper disabled:opacity-40"
                   >
-                    {logging ? "Logging…" : "Log this walk"}
+                    {logging
+                      ? "Logging…"
+                      : trackMode === "run"
+                        ? "Log this run"
+                        : "Log this walk"}
                   </button>
                   <button
                     type="button"
@@ -690,7 +895,11 @@ export default function TrainPage() {
                   </span>
                   <span
                     className={`label w-16 shrink-0 ${
-                      a.kind === "walk" ? "!text-teal" : a.kind === "strength" ? "!text-vermilion" : "!text-ink"
+                      a.kind === "walk"
+                        ? "!text-teal"
+                        : a.kind === "run" || a.kind === "strength"
+                          ? "!text-vermilion"
+                          : "!text-ink"
                     }`}
                   >
                     {a.kind}

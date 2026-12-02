@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 import Shell from "@/components/Shell";
 import SwRegister from "@/components/SwRegister";
+import OnboardingGate from "@/components/OnboardingGate";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -29,6 +30,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body className="min-h-screen bg-paper text-ink antialiased">
         <SwRegister />
+        <OnboardingGate />
         {children}
         <Shell />
       </body>

@@ -1,6 +1,7 @@
 import type { Activity, Checkin, Food, Meal, Session } from "@/db/schema";
 import { localDay } from "@/lib/days";
 import { FOODS } from "@/lib/foods-data";
+import { clearUserProfile } from "@/lib/profile";
 
 const DB_NAME = "welllapse-local";
 const DB_VERSION = 1;
@@ -474,6 +475,7 @@ export const localStore = {
         tx.onerror = () => reject(tx.error);
       });
     }
+    clearUserProfile();
     await setMeta("seeded", "1");
     await setMeta("clean_v2", "1");
     seedPromise = Promise.resolve();
