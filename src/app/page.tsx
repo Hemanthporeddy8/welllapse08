@@ -178,23 +178,23 @@ export default function TodayPage() {
             <span className="label !text-paper/70">
               {profile?.name ? `Welllapse · ${profile.name}` : "Welllapse · Daily body log"}
             </span>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={openProfileEditor}
-                className="label border border-paper/35 px-2.5 py-1 !text-paper/90 transition-colors hover:border-paper hover:bg-paper hover:!text-ink"
+                className="rounded-full border border-paper/50 bg-paper/15 px-3.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-paper transition-colors active:scale-95 hover:bg-paper hover:text-ink"
               >
                 {profile
                   ? `${profile.weightKg}kg · ${profile.heightCm}cm · Edit`
                   : "Set Body Profile"}
               </button>
-              <span className="label !text-paper/70 text-right">
+              <span className="label !text-paper/65 text-right">
                 {fullDay(t)}
               </span>
             </div>
           </div>
 
-          <div className="max-w-full">
+          <div className="my-6 max-w-full">
             <motion.h1
               initial={{ opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
@@ -207,20 +207,20 @@ export default function TodayPage() {
               <br />
               <span className="text-vermilion">Compare it.</span>
             </motion.h1>
-            <p className="mt-6 max-w-[34ch] font-serif text-[clamp(1.15rem,2.2vw,1.6rem)] leading-snug text-paper/85 italic">
+            <p className="mt-5 max-w-[34ch] font-serif text-[clamp(1.1rem,2.2vw,1.6rem)] leading-snug text-paper/85 italic">
               One frame a day, developed against yesterday — and at the end of the
               month, the whole roll plays back as a timelapse.
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
+            <div className="mt-7 flex flex-wrap gap-3">
               <Link
                 href="/checkin"
-                className="bg-vermilion px-6 py-3.5 text-[13px] font-bold tracking-[0.14em] text-white uppercase transition-transform hover:-translate-y-0.5"
+                className="rounded-md bg-vermilion px-6 py-3.5 text-[13px] font-bold tracking-[0.14em] text-white uppercase shadow-md transition-transform active:scale-95 hover:-translate-y-0.5"
               >
                 Shoot today&apos;s frame
               </Link>
               <Link
                 href="/scan"
-                className="border border-paper/50 px-6 py-3.5 text-[13px] font-bold tracking-[0.14em] text-paper uppercase transition-colors hover:bg-paper hover:text-ink"
+                className="rounded-md bg-paper px-6 py-3.5 text-[13px] font-bold tracking-[0.14em] text-ink uppercase shadow-md transition-transform active:scale-95 hover:bg-stock"
               >
                 Scan a meal
               </Link>
@@ -228,7 +228,7 @@ export default function TodayPage() {
                 <a
                   href={APK_DOWNLOAD_URL}
                   download="Welllapse.apk"
-                  className="border border-teal bg-teal/90 px-6 py-3.5 text-[13px] font-bold tracking-[0.14em] text-paper uppercase transition-colors hover:bg-teal"
+                  className="rounded-md bg-teal px-6 py-3.5 text-[13px] font-bold tracking-[0.14em] text-paper uppercase shadow-md transition-transform active:scale-95 hover:opacity-90"
                 >
                   Download APK
                 </a>

@@ -62,7 +62,7 @@ export default function Shell() {
           <span className="label mt-1">Daily body log · № 12</span>
         </div>
 
-        <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto">
+        <div className="grid min-w-0 flex-1 grid-cols-5 items-stretch md:flex">
           {ROUTES.map((r) => {
             const active =
               r.href === "/" ? pathname === "/" : pathname.startsWith(r.href);
@@ -70,22 +70,22 @@ export default function Shell() {
               <Link
                 key={r.href}
                 href={r.href}
-                className={`group relative flex shrink-0 flex-col justify-center px-3 transition-colors md:px-5 ${
+                className={`group relative flex min-w-0 flex-col justify-center px-1.5 text-center transition-colors md:shrink-0 md:px-5 md:text-left ${
                   active ? "text-ink" : "text-graphite hover:text-ink"
                 }`}
               >
-                <span className="label" style={{ color: active ? "#e03c1f" : undefined }}>
+                <span className="label !text-[9px]" style={{ color: active ? "#e03c1f" : undefined }}>
                   {r.key}
                 </span>
                 <span
-                  className={`mt-1 text-[13px] font-semibold uppercase tracking-[0.1em] ${
+                  className={`mt-1 truncate text-[11px] font-semibold uppercase tracking-[0.06em] sm:text-[13px] sm:tracking-[0.1em] ${
                     active ? "" : "opacity-80"
                   }`}
                 >
                   {r.label}
                 </span>
                 <span
-                  className={`absolute inset-x-2 bottom-0 h-[3px] transition-all md:inset-x-3 ${
+                  className={`absolute inset-x-1.5 bottom-0 h-[3px] transition-all md:inset-x-3 ${
                     active ? "bg-vermilion" : "bg-transparent"
                   }`}
                 />
