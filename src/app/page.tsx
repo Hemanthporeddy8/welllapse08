@@ -152,9 +152,9 @@ export default function TodayPage() {
   const frames = data?.checkins ?? [];
 
   return (
-    <main className="pb-28">
+    <main className="overflow-x-clip pb-28">
       {/* ---------------- hero ---------------- */}
-      <header className="relative grain min-h-[86vh] overflow-hidden border-b border-ink/20 bg-ink">
+      <header className="relative grain min-h-[82vh] overflow-hidden border-b border-ink/20 bg-ink">
         <img
           src="/images/hero-sheet.jpg"
           alt="A photographic contact sheet on a lightbox"
@@ -164,22 +164,22 @@ export default function TodayPage() {
         <div className="absolute inset-0 bg-gradient-to-r from-ink/92 via-ink/60 to-ink/10" />
         <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-transparent to-ink/40" />
 
-        <div className="relative mx-auto flex min-h-[86vh] max-w-[1600px] flex-col justify-between px-6 pt-8 pb-16 md:px-10">
-          <div className="flex items-start justify-between gap-6">
+        <div className="relative mx-auto flex min-h-[82vh] max-w-[1600px] flex-col justify-between px-5 pt-7 pb-14 md:px-10">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <span className="label !text-paper/70">
-              Proof Sheet · Issue 12 · Daily body log
+              Welllapse · Daily body log
             </span>
             <span className="label !text-paper/70 text-right">
               {fullDay(t)}
             </span>
           </div>
 
-          <div className="max-w-[19ch]">
+          <div className="max-w-full">
             <motion.h1
               initial={{ opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: "spring", stiffness: 90, damping: 16 }}
-              className="text-[clamp(3.2rem,10vw,8rem)] leading-[0.86] font-black tracking-[-0.045em] text-paper uppercase"
+              className="text-[clamp(2.3rem,9vw,8rem)] leading-[0.88] font-black tracking-[-0.045em] text-paper uppercase"
             >
               Shoot it.
               <br />
@@ -381,6 +381,17 @@ export default function TodayPage() {
             ))}
             {!data && (
               <div className="h-[226px] w-[170px] bg-ink/80" />
+            )}
+            {data && frames.length === 0 && (
+              <Link
+                href="/checkin"
+                className="flex h-[226px] w-[220px] flex-col items-center justify-center bg-ink px-5 text-center transition-colors hover:bg-ink/90"
+              >
+                <span className="label !text-vermilion">Frame 01</span>
+                <span className="mt-2 font-serif text-xl italic text-paper/85">
+                  No shots yet — shoot today&apos;s frame
+                </span>
+              </Link>
             )}
           </div>
           <div className="film-edge h-7 min-w-max rotate-180" />

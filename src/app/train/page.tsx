@@ -77,7 +77,10 @@ export default function TrainPage() {
   );
   const hydratedWalkRef = useRef(false);
   const lastStepMsRef = useRef(0);
-  const gravityAvgRef = useRef(9.81);
+  const gravityAvgRef = useRef<number | null>(null);
+  const armedRef = useRef(true);
+  const confirmedWalkingRef = useRef(false);
+  const pendingStepMsRef = useRef<number | null>(null);
 
   // cardio
   const [durations, setDurations] = useState<Record<string, number>>(() =>
@@ -165,9 +168,15 @@ export default function TrainPage() {
     return () => clearInterval(id);
   }, [running]);
 
-  // Accelerometer peak detector for real terrace steps (no GPS needed)
+  // Calibrated peak-to-valley + 2-step rhythmic stride detector (prevents idle/tilt false counts)
   useEffect(() => {
     if (!running || stepSource !== "sensor") return;
+
+    gravityAvgRef.current = null;
+    armedRef.current = true;
+    confirmedWalkingRef.current = false;
+    pendingStepMsRef.current = null;
+    const sessionStartMs = Date.now();
 
     const onMotion = (e: DeviceMotionEvent) => {
       const acc = e.acceleration;
@@ -178,7 +187,11 @@ export default function TrainPage() {
         delta = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
       } else if (inc && inc.x != null && inc.y != null && inc.z != null) {
         const mag = Math.sqrt(inc.x * inc.x + inc.y * inc.y + inc.z * inc.z);
-        gravityAvgRef.current = gravityAvgRef.current * 0.9 + mag * 0.1;
+        if (gravityAvgRef.current == null) {
+          gravityAvgRef.current = mag;
+          return;
+        }
+        gravityAvgRef.current = gravityAvgRef.current * 0.94 + mag * 0.06;
         delta = Math.abs(mag - gravityAvgRef.current);
       } else {
         return;
@@ -186,9 +199,43 @@ export default function TrainPage() {
 
       setSensorDetected(true);
       const now = Date.now();
-      if (delta > 1.35 && now - lastStepMsRef.current >= 280) {
+
+      // Ignore first 600ms while sensor settles
+      if (now - sessionStartMs < 600) return;
+
+      // Valley reset: must drop back below 1.1 m/s^2 before next stride can fire
+      if (!armedRef.current) {
+        if (delta < 1.1) {
+          armedRef.current = true;
+        }
+        return;
+      }
+
+      // Peak detection: walking stride threshold (> 2.4 m/s^2) + >= 360ms spacing
+      if (delta > 2.4 && now - lastStepMsRef.current >= 360) {
+        armedRef.current = false;
+        const gap = now - lastStepMsRef.current;
         lastStepMsRef.current = now;
-        setSensorSteps((s) => s + 1);
+
+        if (confirmedWalkingRef.current) {
+          if (gap <= 1400) {
+            setSensorSteps((s) => s + 1);
+          } else {
+            // Long pause: require 2 rhythmic steps again before resuming
+            confirmedWalkingRef.current = false;
+            pendingStepMsRef.current = now;
+          }
+        } else if (
+          pendingStepMsRef.current != null &&
+          now - pendingStepMsRef.current >= 360 &&
+          now - pendingStepMsRef.current <= 1300
+        ) {
+          confirmedWalkingRef.current = true;
+          pendingStepMsRef.current = null;
+          setSensorSteps((s) => s + 2);
+        } else {
+          pendingStepMsRef.current = now;
+        }
       }
     };
 
@@ -332,7 +379,7 @@ export default function TrainPage() {
   const todayKcal = todayLog.reduce((s, a) => s + a.kcal, 0);
 
   return (
-    <main className="pb-28">
+    <main className="overflow-x-clip pb-28">
       {/* header band */}
       <section className="relative grain overflow-hidden border-b border-ink/20 bg-ink">
         <img
@@ -342,10 +389,10 @@ export default function TrainPage() {
           style={{ objectPosition: "60% 55%" }}
         />
         <div className="absolute inset-0 bg-gradient-to-r from-ink/95 via-ink/70 to-ink/25" />
-        <div className="relative mx-auto flex max-w-[1600px] flex-wrap items-end justify-between gap-8 px-6 pt-16 pb-12 md:px-10">
+        <div className="relative mx-auto flex max-w-[1600px] flex-wrap items-end justify-between gap-8 px-5 pt-14 pb-10 md:px-10">
           <div>
             <p className="label !text-paper/70">Section 04 — Train</p>
-            <h1 className="mt-3 text-[clamp(2.8rem,9vw,6.5rem)] leading-[0.85] font-black tracking-[-0.05em] text-paper uppercase">
+            <h1 className="mt-3 text-[clamp(2.2rem,8.5vw,6.5rem)] leading-[0.88] font-black tracking-[-0.05em] text-paper uppercase">
               Move,
               <br />
               <span className="text-vermilion">then log it</span>
