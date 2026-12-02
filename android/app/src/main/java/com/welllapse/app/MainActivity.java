@@ -33,7 +33,6 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import java.io.File;
 import java.io.IOException;
@@ -50,7 +49,6 @@ public class MainActivity extends AppCompatActivity {
     private static final String NATIVE_UA_TAG = "WelllapseNative";
 
     private WebView webView;
-    private SwipeRefreshLayout swipeRefresh;
     private ProgressBar progressBar;
     private View offlineOverlay;
 
@@ -107,13 +105,11 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         webView = findViewById(R.id.webView);
-        swipeRefresh = findViewById(R.id.swipeRefresh);
         progressBar = findViewById(R.id.progressBar);
         offlineOverlay = findViewById(R.id.offlineOverlay);
         Button retryButton = findViewById(R.id.retryButton);
 
         configureWebView();
-        configureSwipeRefresh();
         configureBackNavigation();
 
         retryButton.setOnClickListener(v -> reloadOrStart());
@@ -128,6 +124,10 @@ public class MainActivity extends AppCompatActivity {
     @SuppressLint("SetJavaScriptEnabled")
     private void configureWebView() {
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setLongClickable(false);
+        webView.setOnLongClickListener(v -> true);
+        webView.setHapticFeedbackEnabled(false);
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -161,7 +161,6 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                swipeRefresh.setRefreshing(false);
                 progressBar.setVisibility(View.GONE);
                 if (!pageLoadFailed) {
                     offlineOverlay.setVisibility(View.GONE);
@@ -177,7 +176,6 @@ public class MainActivity extends AppCompatActivity {
             ) {
                 if (request != null && request.isForMainFrame()) {
                     pageLoadFailed = true;
-                    swipeRefresh.setRefreshing(false);
                     progressBar.setVisibility(View.GONE);
                     offlineOverlay.setVisibility(View.VISIBLE);
                 }
@@ -227,12 +225,6 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private void configureSwipeRefresh() {
-        swipeRefresh.setColorSchemeResources(R.color.brand_primary, R.color.brand_accent);
-        swipeRefresh.setOnChildScrollUpCallback((parent, child) -> webView.getScrollY() > 0);
-        swipeRefresh.setOnRefreshListener(this::reloadOrStart);
-    }
-
     private void configureBackNavigation() {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -261,7 +253,6 @@ public class MainActivity extends AppCompatActivity {
                 online ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK
         );
         if (!online && pageLoadFailed) {
-            swipeRefresh.setRefreshing(false);
             offlineOverlay.setVisibility(View.VISIBLE);
             return;
         }

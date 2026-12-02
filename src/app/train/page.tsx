@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { api } from "@/lib/client";
 import { dayOf, todayKey } from "@/lib/days";
 import {
+  BODY_TYPES,
+  generateWorkoutPlan,
   getEffectiveStepTarget,
   getStrideMeters,
   openProfileEditor,
@@ -64,6 +66,9 @@ export default function TrainPage() {
   const weight = checkinWeight ?? profile?.weightKg ?? 75;
   const stepTarget = getEffectiveStepTarget(profile);
   const recommendedTarget = profile ? recommendStepTarget(profile) : 8000;
+  const plan = useMemo(() => generateWorkoutPlan(profile), [profile]);
+  const bodyTypeTitle =
+    BODY_TYPES.find((b) => b.id === (profile?.bodyType ?? "mesomorph"))?.title ?? "Athletic Frame";
   const t = todayKey();
 
   // walk / run step tracker (persisted across offline reloads & screen locks)
@@ -593,6 +598,86 @@ export default function TrainPage() {
               />
             </div>
           )}
+        </div>
+
+        {/* Auto-created workout & step plan based on body type + goal */}
+        <div className="mt-5 border border-ink/25 bg-white/55 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink/15 pb-3">
+            <div>
+              <p className="label text-teal">
+                Auto-Created Plan · {bodyTypeTitle}
+              </p>
+              <h3 className="mt-1 text-[18px] font-black uppercase tracking-[-0.02em]">
+                {plan.title}
+              </h3>
+              <p className="mt-1 text-[13px] text-graphite">{plan.focus}</p>
+            </div>
+            <button
+              type="button"
+              onClick={openProfileEditor}
+              className="label border border-ink/25 px-3 py-1.5 hover:border-vermilion hover:text-vermilion"
+            >
+              Change Body Type
+            </button>
+          </div>
+
+          <div className="mt-4 grid gap-3 md:grid-cols-3">
+            <div className="border border-ink/15 bg-paper p-3.5">
+              <p className="label">01 · Daily Steps</p>
+              <p className="mt-1 font-mono text-[14px] font-bold">
+                {plan.dailySteps.toLocaleString()} steps ({plan.activityMode === "run" ? "Run" : "Walk"})
+              </p>
+              <button
+                type="button"
+                onClick={() => switchActivityMode(plan.activityMode)}
+                className="mt-2.5 border border-ink px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] hover:bg-ink hover:text-paper"
+              >
+                Use {plan.activityMode === "run" ? "Running" : "Normal Walk"} Mode
+              </button>
+            </div>
+
+            <div className="border border-ink/15 bg-paper p-3.5">
+              <p className="label">02 · Cardio Rounds</p>
+              <p className="mt-1 font-mono text-[12px] text-ink">
+                {plan.cardio.map((c) => `${c.name} (${c.minutes}m)`).join(" · ")}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = { ...durations };
+                  for (const c of plan.cardio) next[c.name] = c.minutes;
+                  setDurations(next);
+                  void Promise.all(plan.cardio.map((c) => logCardio(c.name, c.met, c.minutes)));
+                }}
+                className="mt-2.5 bg-vermilion px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-white hover:opacity-90"
+              >
+                Log Recommended Cardio
+              </button>
+            </div>
+
+            <div className="border border-ink/15 bg-paper p-3.5">
+              <p className="label">03 · Strength Lifts</p>
+              <p className="mt-1 font-mono text-[12px] text-ink">
+                {plan.lifts
+                  .map((l) => (l.kg > 0 ? `${l.name} ${l.sets}×${l.reps}@${l.kg}kg` : `${l.name} ${l.sets}×${l.reps}m`))
+                  .join(" · ")}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const updated = { ...lifts };
+                  for (const l of plan.lifts) {
+                    updated[l.name] = { sets: l.sets, reps: l.reps, kg: l.kg };
+                  }
+                  setLifts(updated);
+                  setSession(plan.lifts.map((l) => l.name));
+                }}
+                className="mt-2.5 border border-ink bg-ink px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-paper hover:bg-teal hover:border-teal"
+              >
+                Load into Lift Board
+              </button>
+            </div>
+          </div>
         </div>
 
         <div className="mt-8 grid gap-10 lg:grid-cols-[1.1fr_1fr]">

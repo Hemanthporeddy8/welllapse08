@@ -2,16 +2,22 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import BodyTypeSvg from "@/components/BodyTypeSvg";
+import { api, todayKey } from "@/lib/client";
 import {
+  BODY_TYPES,
   calculateAge,
   calculateBmi,
   cmToFeetInches,
   feetInchesToCm,
+  generateWorkoutPlan,
   getStrideMeters,
   PROFILE_EDITOR_EVENT,
   recommendStepTarget,
   saveUserProfile,
+  scanBodyTypeFromPhoto,
   useUserProfile,
+  type BodyType,
   type FitnessGoal,
   type Sex,
   type StepTargetMode,
@@ -19,6 +25,34 @@ import {
 } from "@/lib/profile";
 
 const PUBLIC_COMPLIANCE_ROUTES = ["/privacy", "/delete-account"];
+
+async function compressPhoto(file: File): Promise<string> {
+  const rawUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Could not read file"));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("Invalid image"));
+    el.src = rawUrl;
+  });
+
+  const maxDim = 720;
+  const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return rawUrl;
+  ctx.drawImage(img, 0, 0, w, h);
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
 
 export default function OnboardingGate() {
   const pathname = usePathname();
@@ -74,12 +108,18 @@ function ProfileModal({
   const [heightInches, setHeightInches] = useState(String(initialFtIn.inches));
   const [sex, setSex] = useState<Sex>(initial?.sex ?? "male");
   const [goal, setGoal] = useState<FitnessGoal>(initial?.goal ?? "maintain");
+  const [bodyType, setBodyType] = useState<BodyType>(initial?.bodyType ?? "mesomorph");
   const [stepTargetMode, setStepTargetMode] = useState<StepTargetMode>(
     initial?.stepTargetMode ?? "auto",
   );
   const [manualStepTarget, setManualStepTarget] = useState(
     String(initial?.manualStepTarget ?? 8000),
   );
+
+  const [day1Photo, setDay1Photo] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [scanSummary, setScanSummary] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const resolvedCm =
@@ -97,8 +137,22 @@ function ProfileModal({
     weightKg: w,
     heightCm: h,
     goal,
+    bodyType,
   });
   const walkStride = getStrideMeters(h, "walk");
+
+  const previewPlan = generateWorkoutPlan({
+    name,
+    birthday,
+    weightKg: w,
+    heightCm: h,
+    sex,
+    goal,
+    bodyType,
+    stepTargetMode,
+    manualStepTarget: stepTargetMode === "manual" ? Number(manualStepTarget) || recommendedSteps : recommendedSteps,
+    updatedAt: "",
+  });
 
   function switchHeightUnit(next: "cm" | "ft") {
     if (next === heightUnit) return;
@@ -113,7 +167,25 @@ function ProfileModal({
     setHeightUnit(next);
   }
 
-  function handleSave(e: React.FormEvent) {
+  async function handlePhotoPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setScanning(true);
+    try {
+      const compressed = await compressPhoto(file);
+      setDay1Photo(compressed);
+      const scan = await scanBodyTypeFromPhoto(compressed, bmi);
+      setBodyType(scan.bodyType);
+      setScanSummary(scan.summary);
+    } catch {
+      setError("Could not read that photo. Try another full-body photo.");
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
       setError("Please enter your name.");
@@ -138,28 +210,47 @@ function ProfileModal({
       return;
     }
 
-    saveUserProfile({
-      name: name.trim(),
-      birthday,
-      weightKg: parsedWeight,
-      heightCm: resolvedCm,
-      sex,
-      goal,
-      stepTargetMode,
-      manualStepTarget: stepTargetMode === "manual" ? parsedSteps : recommendedSteps,
-    });
-    onClose();
+    setSaving(true);
+    setError(null);
+    try {
+      if (day1Photo) {
+        const bodyLabel = BODY_TYPES.find((b) => b.id === bodyType)?.title ?? bodyType;
+        await api.addCheckin({
+          day: todayKey(),
+          photo: day1Photo,
+          weightKg: parsedWeight,
+          notes: `Day 1 frame · ${bodyLabel}`,
+        });
+      }
+
+      saveUserProfile({
+        name: name.trim(),
+        birthday,
+        weightKg: parsedWeight,
+        heightCm: resolvedCm,
+        sex,
+        goal,
+        bodyType,
+        stepTargetMode,
+        manualStepTarget: stepTargetMode === "manual" ? parsedSteps : recommendedSteps,
+      });
+      onClose();
+    } catch {
+      setError("Could not save setup. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-ink/80 p-3 backdrop-blur-sm sm:items-center sm:p-6">
-      <div className="w-full max-w-[540px] border-2 border-ink bg-paper p-5 text-ink shadow-2xl sm:p-7">
+    <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-ink/80 p-2.5 backdrop-blur-sm sm:items-center sm:p-6">
+      <div className="max-h-[92vh] w-full max-w-[600px] overflow-y-auto border-2 border-ink bg-paper p-5 text-ink shadow-2xl sm:p-7">
         <div className="flex items-start justify-between gap-4 border-b border-ink/20 pb-4">
           <div>
             <p className="label text-vermilion">
               {canDismiss ? "Body Profile & Step Target" : "First-Time Setup · Private On-Device"}
             </p>
-            <h2 className="mt-1.5 text-[clamp(1.5rem,4vw,2.1rem)] font-black uppercase leading-none tracking-[-0.03em]">
+            <h2 className="mt-1.5 text-[clamp(1.4rem,4vw,2rem)] font-black uppercase leading-none tracking-[-0.03em]">
               {canDismiss ? "Update your stats" : "Set up your body stats"}
             </h2>
           </div>
@@ -174,7 +265,7 @@ function ProfileModal({
           )}
         </div>
 
-        <form onSubmit={handleSave} className="mt-5 space-y-4">
+        <form onSubmit={(e) => void handleSave(e)} className="mt-5 space-y-4">
           {/* 1. Name first */}
           <label className="block">
             <span className="label">Your Name</span>
@@ -188,7 +279,7 @@ function ProfileModal({
             />
           </label>
 
-          {/* 2. Birthday, Weight, Height (ft + cm) */}
+          {/* 2. Birthday & Weight */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="label flex items-center justify-between">
@@ -218,10 +309,15 @@ function ProfileModal({
             </label>
           </div>
 
+          {/* 3. Height (ft/in + cm) */}
           <div>
             <div className="flex items-center justify-between">
               <span className="label">
-                Height ({heightUnit === "ft" ? `${resolvedCm || "—"} cm` : `${ftInPreview.feet}′ ${ftInPreview.inches}″`})
+                Height (
+                {heightUnit === "ft"
+                  ? `${resolvedCm || "—"} cm`
+                  : `${ftInPreview.feet}′ ${ftInPreview.inches}″`}
+                )
               </span>
               <div className="flex gap-1">
                 <button
@@ -292,6 +388,7 @@ function ProfileModal({
             )}
           </div>
 
+          {/* 4. Sex & Goal */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <span className="label">Sex</span>
@@ -338,13 +435,93 @@ function ProfileModal({
             </div>
           </div>
 
+          {/* 5. Full-body photo scan -> Day 1 Frame */}
+          <div className="border border-ink/25 bg-white/50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="label text-vermilion">Full-Body Scan · Day 1 Photo</p>
+                <p className="mt-1 text-[13px] text-graphite">
+                  Upload or snap a full-body photo to scan your frame &amp; save it as your Day 1 frame.
+                </p>
+              </div>
+              <label className="cursor-pointer bg-ink px-3.5 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-paper transition-colors hover:bg-vermilion">
+                {scanning ? "Scanning…" : day1Photo ? "Retake / Change" : "Add Full-Body Photo"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handlePhotoPick(e)}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {day1Photo && (
+              <div className="mt-3 flex items-center gap-3 border-t border-ink/15 pt-3">
+                <img
+                  src={day1Photo}
+                  alt="Day 1 full-body preview"
+                  className="h-24 w-18 shrink-0 border border-ink/30 object-cover"
+                />
+                <div className="min-w-0">
+                  <p className="label text-teal">Saved as Day 1 check-in on submit</p>
+                  {scanSummary && (
+                    <p className="mt-1 font-mono text-[11px] text-ink">{scanSummary}</p>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 6. Visual Body Type Selector */}
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="label">Select Body Type (or confirm scan)</span>
+              <span className="font-mono text-[11px] text-graphite">
+                {BODY_TYPES.find((b) => b.id === bodyType)?.title}
+              </span>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {BODY_TYPES.map((bt) => {
+                const selected = bodyType === bt.id;
+                return (
+                  <button
+                    key={bt.id}
+                    type="button"
+                    onClick={() => setBodyType(bt.id)}
+                    className={`flex flex-col border p-2 text-left transition-colors ${
+                      selected
+                        ? "border-2 border-vermilion bg-white"
+                        : "border-ink/25 bg-white/40 hover:border-ink"
+                    }`}
+                  >
+                    <BodyTypeSvg type={bt.id} active={selected} />
+                    <span className="mt-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-ink">
+                      {bt.title}
+                    </span>
+                    <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-graphite">
+                      {bt.tag}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 font-mono text-[11px] text-graphite">
+              {BODY_TYPES.find((b) => b.id === bodyType)?.desc}
+            </p>
+          </div>
+
+          {/* 7. Auto-created Daily Steps + Workout Plan */}
           <div className="border border-ink/20 bg-stock/60 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="label">Daily Step Counter Target</p>
+                <p className="label">Auto-Created Steps &amp; Plan</p>
                 <p className="mt-1 font-mono text-[12px] text-graphite">
                   BMI {bmi.toFixed(1)} · Stride {walkStride.toFixed(2)} m · Recommended{" "}
-                  <strong className="text-ink">{recommendedSteps.toLocaleString()}</strong> steps
+                  <strong className="text-ink">{recommendedSteps.toLocaleString()}</strong> steps/day
+                </p>
+                <p className="mt-1 font-mono text-[11px] text-teal">
+                  Plan: {previewPlan.title} ({previewPlan.cardio.length} cardio ·{" "}
+                  {previewPlan.lifts.length} lifts)
                 </p>
               </div>
               <div className="flex gap-1.5">
@@ -414,9 +591,14 @@ function ProfileModal({
 
           <button
             type="submit"
-            className="w-full bg-ink px-5 py-3.5 text-[13px] font-bold uppercase tracking-[0.14em] text-paper transition-colors hover:bg-vermilion"
+            disabled={saving}
+            className="w-full bg-ink px-5 py-3.5 text-[13px] font-bold uppercase tracking-[0.14em] text-paper transition-colors hover:bg-vermilion disabled:opacity-50"
           >
-            {canDismiss ? "Save Profile & Step Target" : "Save & Start Tracking →"}
+            {saving
+              ? "Saving Day 1 & Plan…"
+              : canDismiss
+                ? "Save Profile & Plan"
+                : "Save & Generate My Plan →"}
           </button>
         </form>
       </div>
