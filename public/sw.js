@@ -1,4 +1,4 @@
-const CACHE_NAME = "welllapse-offline-v5";
+const CACHE_NAME = "welllapse-offline-v6";
 const PRECACHE_ROUTES = [
   "/",
   "/train",
@@ -8,6 +8,12 @@ const PRECACHE_ROUTES = [
   "/privacy",
   "/delete-account",
 ];
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

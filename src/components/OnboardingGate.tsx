@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import BodyTypeSvg from "@/components/BodyTypeSvg";
+import PoseCamera from "@/components/PoseCamera";
 import { api, todayKey } from "@/lib/client";
 import {
   BODY_TYPES,
@@ -25,33 +26,29 @@ import {
 } from "@/lib/profile";
 
 const PUBLIC_COMPLIANCE_ROUTES = ["/privacy", "/delete-account"];
+const DRAFT_KEY = "welllapse:onboarding-draft";
 
-async function compressPhoto(file: File): Promise<string> {
-  const rawUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Could not read file"));
-    reader.readAsDataURL(file);
-  });
+type OnboardingDraft = {
+  name?: string;
+  birthday?: string;
+  weightKg?: string;
+  heightUnit?: "cm" | "ft";
+  heightCm?: string;
+  heightFeet?: string;
+  heightInches?: string;
+  sex?: Sex;
+  goal?: FitnessGoal;
+  bodyType?: BodyType;
+};
 
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const el = new Image();
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error("Invalid image"));
-    el.src = rawUrl;
-  });
-
-  const maxDim = 720;
-  const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-  const w = Math.max(1, Math.round(img.width * scale));
-  const h = Math.max(1, Math.round(img.height * scale));
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return rawUrl;
-  ctx.drawImage(img, 0, 0, w, h);
-  return canvas.toDataURL("image/jpeg", 0.85);
+function readDraft(): OnboardingDraft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as OnboardingDraft) : null;
+  } catch {
+    return null;
+  }
 }
 
 export default function OnboardingGate() {
@@ -96,19 +93,22 @@ function ProfileModal({
   canDismiss: boolean;
   onClose: () => void;
 }) {
+  const draft = !initial ? readDraft() : null;
   const initialCm = initial?.heightCm ?? 172;
   const initialFtIn = cmToFeetInches(initialCm);
 
-  const [name, setName] = useState(initial?.name ?? "");
-  const [birthday, setBirthday] = useState(initial?.birthday ?? "1999-01-01");
-  const [weightKg, setWeightKg] = useState(String(initial?.weightKg ?? 72));
-  const [heightUnit, setHeightUnit] = useState<"cm" | "ft">("ft");
-  const [heightCm, setHeightCm] = useState(String(initialCm));
-  const [heightFeet, setHeightFeet] = useState(String(initialFtIn.feet));
-  const [heightInches, setHeightInches] = useState(String(initialFtIn.inches));
-  const [sex, setSex] = useState<Sex>(initial?.sex ?? "male");
-  const [goal, setGoal] = useState<FitnessGoal>(initial?.goal ?? "maintain");
-  const [bodyType, setBodyType] = useState<BodyType>(initial?.bodyType ?? "mesomorph");
+  const [name, setName] = useState(initial?.name ?? draft?.name ?? "");
+  const [birthday, setBirthday] = useState(initial?.birthday ?? draft?.birthday ?? "1999-01-01");
+  const [weightKg, setWeightKg] = useState(String(initial?.weightKg ?? draft?.weightKg ?? 72));
+  const [heightUnit, setHeightUnit] = useState<"cm" | "ft">(draft?.heightUnit ?? "ft");
+  const [heightCm, setHeightCm] = useState(String(initial?.heightCm ?? draft?.heightCm ?? initialCm));
+  const [heightFeet, setHeightFeet] = useState(String(draft?.heightFeet ?? initialFtIn.feet));
+  const [heightInches, setHeightInches] = useState(String(draft?.heightInches ?? initialFtIn.inches));
+  const [sex, setSex] = useState<Sex>(initial?.sex ?? draft?.sex ?? "male");
+  const [goal, setGoal] = useState<FitnessGoal>(initial?.goal ?? draft?.goal ?? "maintain");
+  const [bodyType, setBodyType] = useState<BodyType>(
+    initial?.bodyType ?? draft?.bodyType ?? "mesomorph",
+  );
   const [stepTargetMode, setStepTargetMode] = useState<StepTargetMode>(
     initial?.stepTargetMode ?? "auto",
   );
@@ -116,11 +116,34 @@ function ProfileModal({
     String(initial?.manualStepTarget ?? 8000),
   );
 
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [day1Photo, setDay1Photo] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanSummary, setScanSummary] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Persist unsaved onboarding fields so accidental reloads never wipe typed inputs
+  useEffect(() => {
+    if (canDismiss) return;
+    try {
+      const payload: OnboardingDraft = {
+        name,
+        birthday,
+        weightKg,
+        heightUnit,
+        heightCm,
+        heightFeet,
+        heightInches,
+        sex,
+        goal,
+        bodyType,
+      };
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage errors
+    }
+  }, [canDismiss, name, birthday, weightKg, heightUnit, heightCm, heightFeet, heightInches, sex, goal, bodyType]);
 
   const resolvedCm =
     heightUnit === "ft"
@@ -150,7 +173,8 @@ function ProfileModal({
     goal,
     bodyType,
     stepTargetMode,
-    manualStepTarget: stepTargetMode === "manual" ? Number(manualStepTarget) || recommendedSteps : recommendedSteps,
+    manualStepTarget:
+      stepTargetMode === "manual" ? Number(manualStepTarget) || recommendedSteps : recommendedSteps,
     updatedAt: "",
   });
 
@@ -167,19 +191,17 @@ function ProfileModal({
     setHeightUnit(next);
   }
 
-  async function handlePhotoPick(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  async function handlePhotoCaptured(dataUrl: string) {
     setError(null);
+    setDay1Photo(dataUrl);
+    setCameraOpen(false);
     setScanning(true);
     try {
-      const compressed = await compressPhoto(file);
-      setDay1Photo(compressed);
-      const scan = await scanBodyTypeFromPhoto(compressed, bmi);
+      const scan = await scanBodyTypeFromPhoto(dataUrl, bmi);
       setBodyType(scan.bodyType);
       setScanSummary(scan.summary);
     } catch {
-      setError("Could not read that photo. Try another full-body photo.");
+      setError("Could not analyze that photo. You can still select your body type below.");
     } finally {
       setScanning(false);
     }
@@ -234,6 +256,13 @@ function ProfileModal({
         stepTargetMode,
         manualStepTarget: stepTargetMode === "manual" ? parsedSteps : recommendedSteps,
       });
+
+      try {
+        sessionStorage.removeItem(DRAFT_KEY);
+      } catch {
+        // ignore storage errors
+      }
+
       onClose();
     } catch {
       setError("Could not save setup. Please try again.");
@@ -435,27 +464,43 @@ function ProfileModal({
             </div>
           </div>
 
-          {/* 5. Full-body photo scan -> Day 1 Frame */}
+          {/* 5. In-App Pose-Match Camera (5s timer + Palm Zone) -> Day 1 Frame */}
           <div className="border border-ink/25 bg-white/50 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="label text-vermilion">Full-Body Scan · Day 1 Photo</p>
+                <p className="label text-vermilion">In-App Pose Camera · Day 1 Photo</p>
                 <p className="mt-1 text-[13px] text-graphite">
-                  Upload or snap a full-body photo to scan your frame &amp; save it as your Day 1 frame.
+                  Mount your phone, align with the outline, and use the 5s timer or Palm Zone.
                 </p>
               </div>
-              <label className="cursor-pointer bg-ink px-3.5 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-paper transition-colors hover:bg-vermilion">
-                {scanning ? "Scanning…" : day1Photo ? "Retake / Change" : "Add Full-Body Photo"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => void handlePhotoPick(e)}
-                  className="hidden"
-                />
-              </label>
+              {!cameraOpen && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDay1Photo(null);
+                    setCameraOpen(true);
+                  }}
+                  className="bg-vermilion px-3.5 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-white hover:opacity-90"
+                >
+                  {day1Photo ? "Retake with Pose Camera" : "Open Pose Camera"}
+                </button>
+              )}
             </div>
 
-            {day1Photo && (
+            {cameraOpen && (
+              <div className="mt-3">
+                <PoseCamera
+                  shot={day1Photo}
+                  autoStart
+                  compact
+                  onCapture={(dataUrl) => void handlePhotoCaptured(dataUrl)}
+                  onClear={() => setDay1Photo(null)}
+                  onCancel={() => setCameraOpen(false)}
+                />
+              </div>
+            )}
+
+            {!cameraOpen && day1Photo && (
               <div className="mt-3 flex items-center gap-3 border-t border-ink/15 pt-3">
                 <img
                   src={day1Photo}
@@ -463,11 +508,33 @@ function ProfileModal({
                   className="h-24 w-18 shrink-0 border border-ink/30 object-cover"
                 />
                 <div className="min-w-0">
-                  <p className="label text-teal">Saved as Day 1 check-in on submit</p>
+                  <p className="label text-teal">
+                    {scanning ? "Scanning pose…" : "Saved as Day 1 check-in on submit"}
+                  </p>
                   {scanSummary && (
                     <p className="mt-1 font-mono text-[11px] text-ink">{scanSummary}</p>
                   )}
                 </div>
+              </div>
+            )}
+
+            {!cameraOpen && !day1Photo && (
+              <div className="mt-3">
+                <label className="label inline-block cursor-pointer border border-ink/25 px-3 py-1.5 hover:bg-ink hover:!text-paper">
+                  Or upload photo from device
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => void handlePhotoCaptured(String(reader.result));
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                </label>
               </div>
             )}
           </div>
