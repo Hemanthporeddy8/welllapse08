@@ -1,4 +1,4 @@
-const CACHE_NAME = "welllapse-offline-v8";
+const CACHE_NAME = "welllapse-offline-v9";
 const PRECACHE_ROUTES = [
   "/",
   "/train",
