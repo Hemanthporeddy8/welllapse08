@@ -6,7 +6,7 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, ContactShadows } from "@react-three/drei";
 import type { Group, Points } from "three";
 import { TEMPLE_POSES } from "@/lib/temple-data";
-import type { PoseId } from "@/lib/temple-data";
+import type { PoseId, PracticeKind } from "@/lib/temple-data";
 
 export type PoseName = PoseId;
 
@@ -32,15 +32,15 @@ type Pose = {
 
 const P: Record<PoseId, Pose> = {
   lotus: {
-    rootPos: [0, -0.78, 0.05],
+    rootPos: [0, -0.78, 0.06],
     rootRot: [0, 0, 0],
     rot: {
-      torso: [0.06, 0, 0],
-      head: [-0.08, 0, 0],
-      armL: [-0.25, 0, 0.36],
-      armR: [-0.25, 0, -0.36],
-      foreL: [-0.95, 0, -0.22],
-      foreR: [-0.95, 0, 0.22],
+      torso: [0.04, 0, 0],
+      head: [-0.05, 0, 0],
+      armL: [-0.28, 0, 0.36],
+      armR: [-0.28, 0, -0.36],
+      foreL: [-0.95, 0, -0.24],
+      foreR: [-0.95, 0, 0.24],
       thighL: [-1.48, 0, 0.56],
       thighR: [-1.48, 0, -0.56],
       shinL: [1.95, 0, 0.72],
@@ -48,19 +48,51 @@ const P: Record<PoseId, Pose> = {
     },
   },
   easy: {
-    rootPos: [0, -0.78, 0.05],
+    rootPos: [0, -0.78, 0.06],
     rootRot: [0, 0, 0],
     rot: {
       torso: [0.04, 0, 0],
-      head: [-0.05, 0, 0],
+      head: [-0.04, 0, 0],
       armL: [-0.22, 0, 0.3],
       armR: [-0.22, 0, -0.3],
-      foreL: [-0.8, 0, -0.15],
-      foreR: [-0.8, 0, 0.15],
+      foreL: [-0.82, 0, -0.15],
+      foreR: [-0.82, 0, 0.15],
       thighL: [-1.42, 0, 0.62],
       thighR: [-1.42, 0, -0.62],
       shinL: [1.78, 0, 0.58],
       shinR: [1.78, 0, -0.58],
+    },
+  },
+  "anjali-sit": {
+    rootPos: [0, -0.78, 0.06],
+    rootRot: [0, 0, 0],
+    rot: {
+      torso: [0.05, 0, 0],
+      head: [0.14, 0, 0],
+      armL: [-0.55, 0.15, 0.22],
+      armR: [-0.55, -0.15, -0.22],
+      foreL: [-1.55, -0.28, -0.68],
+      foreR: [-1.55, 0.28, 0.68],
+      thighL: [-1.48, 0, 0.56],
+      thighR: [-1.48, 0, -0.56],
+      shinL: [1.95, 0, 0.72],
+      shinR: [1.95, 0, -0.72],
+    },
+  },
+  pranayama: {
+    rootPos: [0, -0.78, 0.06],
+    rootRot: [0, 0, 0],
+    rot: {
+      torso: [0.02, 0, 0],
+      head: [0.04, 0, 0],
+      armL: [-0.28, 0, 0.36],
+      armR: [-0.95, 0.2, -0.12],
+      foreL: [-0.95, 0, -0.22],
+      foreR: [-1.82, 0.3, 0.38],
+      thighL: [-1.48, 0, 0.56],
+      thighR: [-1.48, 0, -0.56],
+      shinL: [1.95, 0, 0.72],
+      shinR: [1.95, 0, -0.72],
     },
   },
   thunderbolt: {
@@ -80,11 +112,11 @@ const P: Record<PoseId, Pose> = {
     },
   },
   "forward-fold": {
-    rootPos: [0, -0.78, -0.15],
+    rootPos: [0, -0.78, -0.12],
     rootRot: [0, 0.52, 0],
     rot: {
-      torso: [1.18, 0, 0],
-      head: [0.35, 0, 0],
+      torso: [1.15, 0, 0],
+      head: [0.32, 0, 0],
       armL: [-0.35, 0, 0.06],
       armR: [-0.35, 0, -0.06],
       foreL: [-0.15, 0, 0],
@@ -105,6 +137,22 @@ const P: Record<PoseId, Pose> = {
       armR: [0, 0, -0.14],
       foreL: [0, 0, 0.05],
       foreR: [0, 0, -0.05],
+      thighL: [0, 0, 0.03],
+      thighR: [0, 0, -0.03],
+      shinL: [0, 0, 0],
+      shinR: [0, 0, 0],
+    },
+  },
+  "sun-reach": {
+    rootPos: [0, 0.02, 0],
+    rootRot: [0, 0, 0],
+    rot: {
+      torso: [-0.14, 0, 0],
+      head: [-0.26, 0, 0],
+      armL: [-0.12, 0, 2.95],
+      armR: [-0.12, 0, -2.95],
+      foreL: [0, 0, 0.14],
+      foreR: [0, 0, -0.14],
       thighL: [0, 0, 0.03],
       thighR: [0, 0, -0.03],
       shinL: [0, 0, 0],
@@ -316,8 +364,61 @@ function mulberry32(seed: number) {
   };
 }
 
-function Figure({ pose }: { pose: PoseId }) {
+function HumanHand({ side }: { side: 1 | -1 }) {
+  const skin = "#cf9b74";
+  return (
+    <group position={[0, -0.31, 0]}>
+      {/* Wrist & palm */}
+      <mesh position={[0, -0.035, 0]} scale={[0.85, 1.15, 0.45]}>
+        <sphereGeometry args={[0.038, 12, 10]} />
+        <meshStandardMaterial color={skin} roughness={0.68} />
+      </mesh>
+      {/* Extended fingers silhouette */}
+      <mesh position={[0, -0.088, 0.004]} scale={[0.75, 1, 0.36]}>
+        <capsuleGeometry args={[0.024, 0.04, 4, 8]} />
+        <meshStandardMaterial color={skin} roughness={0.68} />
+      </mesh>
+      {/* Thumb */}
+      <mesh
+        position={[-side * 0.028, -0.045, 0.014]}
+        rotation={[0, 0, side * 0.55]}
+      >
+        <capsuleGeometry args={[0.011, 0.026, 4, 6]} />
+        <meshStandardMaterial color={skin} roughness={0.68} />
+      </mesh>
+    </group>
+  );
+}
+
+function HumanFoot() {
+  const skin = "#cf9b74";
+  return (
+    <group position={[0, -0.37, 0.01]}>
+      {/* Ankle */}
+      <mesh position={[0, 0.01, -0.01]}>
+        <sphereGeometry args={[0.038, 10, 8]} />
+        <meshStandardMaterial color={skin} roughness={0.72} />
+      </mesh>
+      {/* Arch & instep */}
+      <mesh position={[0, -0.018, 0.055]} rotation={[0.16, 0, 0]} scale={[0.85, 0.52, 1.4]}>
+        <sphereGeometry args={[0.055, 12, 10]} />
+        <meshStandardMaterial color={skin} roughness={0.74} />
+      </mesh>
+    </group>
+  );
+}
+
+function GuruFigure({
+  pose,
+  running,
+  practiceKind,
+}: {
+  pose: PoseId;
+  running: boolean;
+  practiceKind: PracticeKind;
+}) {
   const root = useRef<Group>(null);
+  const auraRef = useRef<Group>(null);
   const joints = useRef<Record<Joint, Group | null>>({
     torso: null,
     head: null,
@@ -331,133 +432,266 @@ function Figure({ pose }: { pose: PoseId }) {
     shinR: null,
   });
 
-  const skin = "#cf9f78";
-  const cloth = "#8b2f21";
-  const sash = "#d5a24a";
+  const skin = "#cf9b74";
+  const hair = "#1d1715";
+  const tunic = "#f1e6d2";
+  const saffron = "#c95b1e";
+  const dhoti = "#8a2e1d";
+  const gold = "#d8a84e";
 
   useFrame((state, delta) => {
     const target = P[pose];
-    const k = 1 - Math.exp(-Math.min(delta, 0.1) * 3.8);
+    const t = state.clock.elapsedTime;
+    const k = 1 - Math.exp(-Math.min(delta, 0.1) * 4.2);
+
+    // Living breath & prana wave so the guru is never rigid or static
+    const breathPhase = Math.sin(t * 0.95);
+    const swayPhase = Math.sin(t * 0.48);
+    const activeGain = running ? 1.45 : 1.0;
+
     if (root.current) {
+      const floatBob =
+        pose === "lotus" || pose === "easy" || pose === "anjali-sit" || pose === "pranayama"
+          ? breathPhase * 0.006 * activeGain
+          : swayPhase * 0.012 * activeGain;
+
       root.current.position.x += (target.rootPos[0] - root.current.position.x) * k;
-      root.current.position.y += (target.rootPos[1] - root.current.position.y) * k;
+      root.current.position.y += (target.rootPos[1] + floatBob - root.current.position.y) * k;
       root.current.position.z += (target.rootPos[2] - root.current.position.z) * k;
       root.current.rotation.x += (target.rootRot[0] - root.current.rotation.x) * k;
       root.current.rotation.y += (target.rootRot[1] - root.current.rotation.y) * k;
       root.current.rotation.z += (target.rootRot[2] - root.current.rotation.z) * k;
     }
+
     JOINTS.forEach((j) => {
       const el = joints.current[j];
       if (!el) return;
-      const t = target.rot[j];
-      el.rotation.x += (t[0] - el.rotation.x) * k;
-      el.rotation.y += (t[1] - el.rotation.y) * k;
-      el.rotation.z += (t[2] - el.rotation.z) * k;
+      const base = target.rot[j];
+      let dx = 0;
+      let dy = 0;
+      let dz = 0;
+
+      // Subtle anatomical breathing & micro-expression per joint
+      if (j === "torso") {
+        dx = breathPhase * 0.024 * activeGain;
+        dy = running && practiceKind === "yoga" ? swayPhase * 0.03 : 0;
+      } else if (j === "head") {
+        dx = -breathPhase * 0.022 * activeGain;
+        dy = swayPhase * 0.035;
+      } else if (j === "armL" || j === "armR") {
+        const sign = j === "armL" ? 1 : -1;
+        dz = sign * (breathPhase * 0.032 * activeGain);
+        dx =
+          pose === "pranayama" && j === "armR"
+            ? Math.sin(t * 0.75) * 0.06
+            : breathPhase * 0.02 * activeGain;
+      } else if (j === "foreL" || j === "foreR") {
+        dx = -breathPhase * 0.03 * activeGain;
+      }
+
+      el.rotation.x += (base[0] + dx - el.rotation.x) * k;
+      el.rotation.y += (base[1] + dy - el.rotation.y) * k;
+      el.rotation.z += (base[2] + dz - el.rotation.z) * k;
     });
-    const breath = 1 + Math.sin(state.clock.elapsedTime * 1.15) * 0.02;
-    if (joints.current.torso) joints.current.torso.scale.set(breath, 1, breath);
+
+    const chestBreath = 1 + breathPhase * 0.024 * activeGain;
+    if (joints.current.torso) {
+      joints.current.torso.scale.set(chestBreath, 1 + breathPhase * 0.008, chestBreath);
+    }
+    if (auraRef.current) {
+      const haloScale = 1 + breathPhase * 0.04;
+      auraRef.current.scale.set(haloScale, haloScale, 1);
+      auraRef.current.rotation.z = t * 0.08;
+    }
   });
 
-  const cap = (r: number, len: number) => [r, len, 4, 10] as [number, number, number, number];
+  const cap = (r: number, len: number) => [r, len, 6, 12] as [number, number, number, number];
 
   return (
-    <group ref={root} position={[0, -0.78, 0.05]}>
-      {/* pelvis anchor: standing foot sole sits cleanly on y = 0.02 */}
+    <group ref={root} position={[0, -0.78, 0.06]}>
+      {/* Pelvis anchor: standing bare sole rests at y = 0.02 */}
       <group position={[0, 0.98, 0]}>
-        <mesh position={[0, -0.08, 0]}>
-          <capsuleGeometry args={cap(0.135, 0.08)} />
-          <meshStandardMaterial color={sash} roughness={0.8} />
+        {/* Dhoti waist & sacred sash */}
+        <mesh position={[0, -0.06, 0]} scale={[1.08, 0.78, 0.84]}>
+          <sphereGeometry args={[0.148, 16, 12]} />
+          <meshStandardMaterial color={dhoti} roughness={0.86} />
+        </mesh>
+        <mesh position={[0, 0.01, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.132, 0.02, 8, 24]} />
+          <meshStandardMaterial color={gold} metalness={0.35} roughness={0.45} />
         </mesh>
 
-        {/* spine + chest + head + arms */}
+        {/* Torso + neck + sculpted serene head + shoulders + arms */}
         <group ref={(el) => { joints.current.torso = el; }}>
-          <mesh position={[0, 0.1, 0]}>
-            <capsuleGeometry args={cap(0.128, 0.34)} />
-            <meshStandardMaterial color={cloth} roughness={0.85} />
+          {/* Lower waist (tapered human torso silhouette) */}
+          <mesh position={[0, 0.14, 0]} scale={[0.96, 1.05, 0.72]}>
+            <cylinderGeometry args={[0.145, 0.122, 0.28, 16]} />
+            <meshStandardMaterial color={tunic} roughness={0.84} />
           </mesh>
-          <mesh position={[0, 0.44, 0]}>
-            <capsuleGeometry args={cap(0.145, 0.2)} />
-            <meshStandardMaterial color={cloth} roughness={0.85} />
+          {/* Chest / ribcage */}
+          <mesh position={[0, 0.37, 0.01]} scale={[1.1, 1.02, 0.76]}>
+            <cylinderGeometry args={[0.158, 0.135, 0.26, 16]} />
+            <meshStandardMaterial color={tunic} roughness={0.84} />
+          </mesh>
+          {/* Draped diagonal saffron monk shawl (uttariya) */}
+          <mesh position={[0.02, 0.28, 0.015]} rotation={[0.12, 0.18, -0.62]} scale={[1.14, 1.02, 0.8]}>
+            <torusGeometry args={[0.142, 0.048, 10, 24]} />
+            <meshStandardMaterial color={saffron} roughness={0.82} />
+          </mesh>
+          {/* Collarbone / trapezius transition */}
+          <mesh position={[0, 0.5, 0]} scale={[1.45, 0.42, 0.74]}>
+            <sphereGeometry args={[0.128, 16, 12]} />
+            <meshStandardMaterial color={tunic} roughness={0.82} />
+          </mesh>
+          {/* Subtle glowing crown halo softly tracking torso */}
+          <group ref={auraRef} position={[0, 0.74, -0.14]}>
+            <mesh>
+              <ringGeometry args={[0.26, 0.285, 36]} />
+              <meshStandardMaterial
+                color={gold}
+                emissive="#e89c3e"
+                emissiveIntensity={0.65}
+                transparent
+                opacity={0.42}
+              />
+            </mesh>
+          </group>
+
+          {/* Natural neck */}
+          <mesh position={[0, 0.565, 0.005]}>
+            <cylinderGeometry args={[0.046, 0.056, 0.12, 14]} />
+            <meshStandardMaterial color={skin} roughness={0.68} />
           </mesh>
 
-          <group ref={(el) => { joints.current.head = el; }} position={[0, 0.67, 0]}>
+          {/* Serene Sculpted Human Head */}
+          <group ref={(el) => { joints.current.head = el; }} position={[0, 0.71, 0.01]}>
+            {/* Cranium */}
+            <mesh scale={[0.88, 1.08, 0.94]}>
+              <sphereGeometry args={[0.126, 24, 18]} />
+              <meshStandardMaterial color={skin} roughness={0.66} />
+            </mesh>
+            {/* Chin & jaw contour */}
+            <mesh position={[0, -0.065, 0.04]} scale={[0.72, 0.65, 0.72]}>
+              <sphereGeometry args={[0.072, 16, 12]} />
+              <meshStandardMaterial color={skin} roughness={0.66} />
+            </mesh>
+            {/* Nose bridge */}
+            <mesh position={[0, -0.008, 0.118]} rotation={[-0.22, 0, 0]}>
+              <boxGeometry args={[0.018, 0.042, 0.026]} />
+              <meshStandardMaterial color={skin} roughness={0.65} />
+            </mesh>
+            {/* Ears */}
+            {[-1, 1].map((side) => (
+              <mesh key={side} position={[side * 0.108, -0.01, -0.005]} scale={[0.35, 0.72, 0.45]}>
+                <sphereGeometry args={[0.036, 10, 8]} />
+                <meshStandardMaterial color={skin} roughness={0.7} />
+              </mesh>
+            ))}
+            {/* Peaceful closed eyelids */}
+            {[-0.038, 0.038].map((x) => (
+              <mesh key={x} position={[x, 0.015, 0.106]} rotation={[0.1, x * 2, 0]}>
+                <boxGeometry args={[0.026, 0.006, 0.008]} />
+                <meshStandardMaterial color="#3b261d" roughness={0.8} />
+              </mesh>
+            ))}
+            {/* Gentle calm mouth line */}
+            <mesh position={[0, -0.056, 0.105]}>
+              <boxGeometry args={[0.032, 0.006, 0.006]} />
+              <meshStandardMaterial color="#8f5443" roughness={0.7} />
+            </mesh>
+            {/* Traditional Tilak mark */}
+            <mesh position={[0, 0.045, 0.114]}>
+              <boxGeometry args={[0.009, 0.026, 0.006]} />
+              <meshStandardMaterial color="#e04f2a" emissive="#c43f1d" emissiveIntensity={0.25} />
+            </mesh>
+            {/* Dark hair cap & ascetic topknot bun */}
+            <mesh position={[0, 0.042, -0.014]} scale={[0.92, 0.88, 0.96]}>
+              <sphereGeometry args={[0.124, 20, 14]} />
+              <meshStandardMaterial color={hair} roughness={0.88} />
+            </mesh>
+            <mesh position={[0, 0.145, -0.035]}>
+              <sphereGeometry args={[0.056, 14, 12]} />
+              <meshStandardMaterial color={hair} roughness={0.88} />
+            </mesh>
+            <mesh position={[0, 0.128, -0.035]} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[0.045, 0.008, 6, 18]} />
+              <meshStandardMaterial color={gold} metalness={0.4} roughness={0.4} />
+            </mesh>
+          </group>
+
+          {/* Left Arm */}
+          <group ref={(el) => { joints.current.armL = el; }} position={[0.195, 0.48, 0]}>
             <mesh>
-              <sphereGeometry args={[0.135, 20, 16]} />
+              <sphereGeometry args={[0.058, 12, 10]} />
+              <meshStandardMaterial color={tunic} roughness={0.82} />
+            </mesh>
+            <mesh position={[0, -0.15, 0]}>
+              <capsuleGeometry args={cap(0.045, 0.21)} />
               <meshStandardMaterial color={skin} roughness={0.7} />
             </mesh>
-            <mesh position={[0, 0.11, -0.03]}>
-              <sphereGeometry args={[0.065, 12, 10]} />
-              <meshStandardMaterial color="#251d1a" roughness={0.9} />
-            </mesh>
-          </group>
-
-          <group ref={(el) => { joints.current.armL = el; }} position={[0.2, 0.5, 0]}>
-            <mesh position={[0, -0.17, 0]}>
-              <capsuleGeometry args={cap(0.052, 0.24)} />
-              <meshStandardMaterial color={skin} roughness={0.75} />
-            </mesh>
-            <group ref={(el) => { joints.current.foreL = el; }} position={[0, -0.33, 0]}>
-              <mesh position={[0, -0.16, 0]}>
-                <capsuleGeometry args={cap(0.045, 0.24)} />
-                <meshStandardMaterial color={skin} roughness={0.75} />
+            <group ref={(el) => { joints.current.foreL = el; }} position={[0, -0.3, 0]}>
+              <mesh>
+                <sphereGeometry args={[0.043, 10, 8]} />
+                <meshStandardMaterial color={skin} roughness={0.7} />
               </mesh>
-              <mesh position={[0, -0.32, 0]}>
-                <sphereGeometry args={[0.056, 12, 10]} />
-                <meshStandardMaterial color={skin} roughness={0.75} />
+              <mesh position={[0, -0.145, 0]}>
+                <capsuleGeometry args={cap(0.038, 0.21)} />
+                <meshStandardMaterial color={skin} roughness={0.7} />
               </mesh>
+              <HumanHand side={1} />
             </group>
           </group>
 
-          <group ref={(el) => { joints.current.armR = el; }} position={[-0.2, 0.5, 0]}>
-            <mesh position={[0, -0.17, 0]}>
-              <capsuleGeometry args={cap(0.052, 0.24)} />
-              <meshStandardMaterial color={skin} roughness={0.75} />
+          {/* Right Arm (with saffron wrap at shoulder) */}
+          <group ref={(el) => { joints.current.armR = el; }} position={[-0.195, 0.48, 0]}>
+            <mesh>
+              <sphereGeometry args={[0.058, 12, 10]} />
+              <meshStandardMaterial color={saffron} roughness={0.82} />
             </mesh>
-            <group ref={(el) => { joints.current.foreR = el; }} position={[0, -0.33, 0]}>
-              <mesh position={[0, -0.16, 0]}>
-                <capsuleGeometry args={cap(0.045, 0.24)} />
-                <meshStandardMaterial color={skin} roughness={0.75} />
+            <mesh position={[0, -0.15, 0]}>
+              <capsuleGeometry args={cap(0.045, 0.21)} />
+              <meshStandardMaterial color={skin} roughness={0.7} />
+            </mesh>
+            <group ref={(el) => { joints.current.foreR = el; }} position={[0, -0.3, 0]}>
+              <mesh>
+                <sphereGeometry args={[0.043, 10, 8]} />
+                <meshStandardMaterial color={skin} roughness={0.7} />
               </mesh>
-              <mesh position={[0, -0.32, 0]}>
-                <sphereGeometry args={[0.056, 12, 10]} />
-                <meshStandardMaterial color={skin} roughness={0.75} />
+              <mesh position={[0, -0.145, 0]}>
+                <capsuleGeometry args={cap(0.038, 0.21)} />
+                <meshStandardMaterial color={skin} roughness={0.7} />
               </mesh>
+              <HumanHand side={-1} />
             </group>
           </group>
         </group>
 
-        {/* hips + legs as siblings of torso */}
-        <group ref={(el) => { joints.current.thighL = el; }} position={[0.1, -0.16, 0]}>
-          <mesh position={[0, -0.2, 0]}>
-            <capsuleGeometry args={cap(0.072, 0.3)} />
-            <meshStandardMaterial color={cloth} roughness={0.85} />
+        {/* Legs draped in dhoti + calves + bare human feet */}
+        <group ref={(el) => { joints.current.thighL = el; }} position={[0.098, -0.14, 0]}>
+          <mesh position={[0, -0.18, 0]}>
+            <capsuleGeometry args={cap(0.072, 0.27)} />
+            <meshStandardMaterial color={dhoti} roughness={0.86} />
           </mesh>
-          <group ref={(el) => { joints.current.shinL = el; }} position={[0, -0.4, 0]}>
-            <mesh position={[0, -0.19, 0]}>
-              <capsuleGeometry args={cap(0.058, 0.3)} />
-              <meshStandardMaterial color={skin} roughness={0.75} />
+          <group ref={(el) => { joints.current.shinL = el; }} position={[0, -0.39, 0]}>
+            <mesh position={[0, -0.175, 0]}>
+              <capsuleGeometry args={cap(0.052, 0.28)} />
+              <meshStandardMaterial color={skin} roughness={0.72} />
             </mesh>
-            <mesh position={[0, -0.39, 0.05]}>
-              <boxGeometry args={[0.11, 0.06, 0.22]} />
-              <meshStandardMaterial color={skin} roughness={0.8} />
-            </mesh>
+            <HumanFoot />
           </group>
         </group>
 
-        <group ref={(el) => { joints.current.thighR = el; }} position={[-0.1, -0.16, 0]}>
-          <mesh position={[0, -0.2, 0]}>
-            <capsuleGeometry args={cap(0.072, 0.3)} />
-            <meshStandardMaterial color={cloth} roughness={0.85} />
+        <group ref={(el) => { joints.current.thighR = el; }} position={[-0.098, -0.14, 0]}>
+          <mesh position={[0, -0.18, 0]}>
+            <capsuleGeometry args={cap(0.072, 0.27)} />
+            <meshStandardMaterial color={dhoti} roughness={0.86} />
           </mesh>
-          <group ref={(el) => { joints.current.shinR = el; }} position={[0, -0.4, 0]}>
-            <mesh position={[0, -0.19, 0]}>
-              <capsuleGeometry args={cap(0.058, 0.3)} />
-              <meshStandardMaterial color={skin} roughness={0.75} />
+          <group ref={(el) => { joints.current.shinR = el; }} position={[0, -0.39, 0]}>
+            <mesh position={[0, -0.175, 0]}>
+              <capsuleGeometry args={cap(0.052, 0.28)} />
+              <meshStandardMaterial color={skin} roughness={0.72} />
             </mesh>
-            <mesh position={[0, -0.39, 0.05]}>
-              <boxGeometry args={[0.11, 0.06, 0.22]} />
-              <meshStandardMaterial color={skin} roughness={0.8} />
-            </mesh>
+            <HumanFoot />
           </group>
         </group>
       </group>
@@ -594,7 +828,7 @@ function TempleSanctuary() {
         </mesh>
       ))}
 
-      {/* main mandapa plinth — top aligns cleanly to y = 0 */}
+      {/* main mandapa plinth */}
       <mesh position={[0, -0.39, 0]}>
         <boxGeometry args={[5.4, 0.72, 4.3]} />
         <meshStandardMaterial color={stone} roughness={0.9} />
@@ -636,7 +870,7 @@ function TempleSanctuary() {
         </group>
       ))}
 
-      {/* sanctuary back torana archway + golden moon halo */}
+      {/* sanctuary back torana archway */}
       <group position={[0, 0, -1.68]}>
         <mesh position={[-1.05, 1.25, 0]}>
           <boxGeometry args={[0.24, 2.5, 0.24]} />
@@ -772,18 +1006,14 @@ function TempleSanctuaryFallback({ pose, reason }: { pose: PoseId; reason?: stri
           </radialGradient>
         </defs>
         <circle cx="180" cy="118" r="95" fill="url(#templeGlow)" />
-        {/* temple roof & torana */}
         <polygon points="180,18 90,68 270,68" fill="#3a2f29" stroke="#d4a449" strokeWidth="1.5" />
         <rect x="108" y="68" width="12" height="106" fill="#6b5d4f" />
         <rect x="240" y="68" width="12" height="106" fill="#6b5d4f" />
         <rect x="82" y="174" width="196" height="16" rx="2" fill="#4f453b" />
-        {/* halo */}
         <circle cx="180" cy="116" r="36" fill="none" stroke="#d4a449" strokeWidth="1.8" opacity="0.7" />
-        {/* calm seated figure silhouette */}
-        <circle cx="180" cy="100" r="11" fill="#cf9f78" />
-        <path d="M167 115 Q180 112 193 115 L198 148 L162 148 Z" fill="#8b2f21" />
-        <ellipse cx="180" cy="154" rx="34" ry="9" fill="#67261c" />
-        {/* diyas */}
+        <circle cx="180" cy="100" r="11" fill="#cf9b74" />
+        <path d="M167 115 Q180 112 193 115 L198 148 L162 148 Z" fill="#c95b1e" />
+        <ellipse cx="180" cy="154" rx="34" ry="9" fill="#8a2e1d" />
         <circle cx="132" cy="166" r="4" fill="#ffb347" />
         <circle cx="228" cy="166" r="4" fill="#ffb347" />
       </svg>
@@ -796,8 +1026,18 @@ function TempleSanctuaryFallback({ pose, reason }: { pose: PoseId; reason?: stri
   );
 }
 
-/** 3D Temple sanctuary with safe WebGL detection, error boundary, and 2D fallback for APK/WebView. */
-export default function TempleScene({ pose }: { pose: PoseId }) {
+/** 3D Temple sanctuary with sculpted draped human Guru, living animation, WebGL safety & lock support. */
+export default function TempleScene({
+  pose,
+  running = false,
+  practiceKind = "meditation",
+  locked = false,
+}: {
+  pose: PoseId;
+  running?: boolean;
+  practiceKind?: PracticeKind;
+  locked?: boolean;
+}) {
   const canWebGL = useSyncExternalStore(subscribeNoop, getWebGLSnapshot, getServerSnapshot);
   const [contextLost, setContextLost] = useState(false);
 
@@ -814,7 +1054,7 @@ export default function TempleScene({ pose }: { pose: PoseId }) {
     <TempleErrorBoundary fallback={<TempleSanctuaryFallback pose={pose} reason="2D fallback" />}>
       <Canvas
         dpr={[1, 1.25]}
-        camera={{ position: [0, 2.05, 6.2], fov: 40 }}
+        camera={{ position: [0, 1.9, 5.4], fov: 40 }}
         gl={{ antialias: true, powerPreference: "default" }}
         style={{ width: "100%", height: "100%" }}
         onCreated={({ gl }) => {
@@ -831,20 +1071,20 @@ export default function TempleScene({ pose }: { pose: PoseId }) {
         <color attach="background" args={["#0d1018"]} />
         <fog attach="fog" args={["#0d1018", 10, 28]} />
 
-        <ambientLight intensity={0.62} color="#8ba3cc" />
-        <directionalLight position={[5, 8, -6]} intensity={1.1} color="#b7cff2" />
-        <directionalLight position={[-4, 3, 6]} intensity={0.45} color="#ffa15c" />
+        <ambientLight intensity={0.68} color="#9bb2d9" />
+        <directionalLight position={[5, 8, -6]} intensity={1.15} color="#bfd4f5" />
+        <directionalLight position={[-4, 3, 6]} intensity={0.48} color="#ffa361" />
         <spotLight
-          position={[0, 5.4, 2.1]}
-          angle={0.78}
+          position={[0, 5.2, 2.2]}
+          angle={0.76}
           penumbra={0.85}
-          intensity={18}
-          color="#ffd49e"
+          intensity={19}
+          color="#ffd9a6"
           distance={14}
         />
 
         <TempleSanctuary />
-        <Figure pose={pose} />
+        <GuruFigure pose={pose} running={running} practiceKind={practiceKind} />
         <ContactShadows
           frames={1}
           resolution={256}
@@ -856,13 +1096,14 @@ export default function TempleScene({ pose }: { pose: PoseId }) {
         />
 
         <OrbitControls
+          enabled={!locked}
           enablePan={false}
           enableZoom={false}
           minPolarAngle={0.7}
           maxPolarAngle={1.48}
           minAzimuthAngle={-1.0}
           maxAzimuthAngle={1.0}
-          target={[0, 0.65, 0]}
+          target={[0, 0.72, 0]}
         />
       </Canvas>
     </TempleErrorBoundary>

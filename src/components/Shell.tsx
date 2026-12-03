@@ -2,11 +2,27 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "@/lib/client";
 import { dayOf, todayKey } from "@/lib/days";
 import { STORE_UPDATED_EVENT } from "@/lib/local-store";
 import { PROFILE_UPDATED_EVENT, useUserProfile } from "@/lib/profile";
+
+export const SANCTUARY_FULLSCREEN_EVENT = "welllapse:sanctuary-fullscreen";
+
+function subscribeSanctuary(cb: () => void) {
+  window.addEventListener(SANCTUARY_FULLSCREEN_EVENT, cb);
+  return () => window.removeEventListener(SANCTUARY_FULLSCREEN_EVENT, cb);
+}
+
+function getSanctuarySnapshot(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.documentElement.dataset.sanctuaryFullscreen === "1";
+}
+
+function getSanctuaryServerSnapshot(): boolean {
+  return false;
+}
 
 const ROUTES = [
   { key: "01", href: "/", label: "Today" },
@@ -18,6 +34,11 @@ const ROUTES = [
 
 export default function Shell() {
   const pathname = usePathname();
+  const isSanctuaryFullscreen = useSyncExternalStore(
+    subscribeSanctuary,
+    getSanctuarySnapshot,
+    getSanctuaryServerSnapshot,
+  );
   const { profile } = useUserProfile();
   const [readout, setReadout] = useState<{ inK: number; outK: number; weight: number | null } | null>(
     null,
@@ -51,6 +72,10 @@ export default function Shell() {
   }, [pathname, profile]);
 
   const net = readout ? readout.inK - readout.outK : null;
+
+  if (isSanctuaryFullscreen && pathname.startsWith("/meditate")) {
+    return null;
+  }
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-ink/25 bg-stock/95 backdrop-blur-sm">
