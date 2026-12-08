@@ -347,20 +347,20 @@ export function generateWorkoutPlan(profile: UserProfile | null | undefined): Wo
   const goal: FitnessGoal = profile?.goal ?? "maintain";
   const weight = profile?.weightKg ?? 72;
   const dailySteps = getEffectiveStepTarget(profile);
-  const scaleFactor = Math.max(0.55, Math.min(1.25, weight / 75));
-  const round5 = (n: number) => Math.max(10, Math.round((n * scaleFactor) / 5) * 5);
+  const scaleFactor = Math.max(0.65, Math.min(1.15, weight / 75));
+  const round2_5 = (n: number) => Math.max(5, Math.round((n * scaleFactor) / 2.5) * 2.5);
 
   if (bt === "ectomorph") {
     return {
       title: "Lean Strength & Steady Steps",
-      focus: "Prioritize compound barbell lifts with controlled walking to build lean mass.",
+      focus: "Prioritize clean barbell/dumbbell form with steady walking to build lean mass.",
       dailySteps,
       activityMode: "walk",
       cardio: [{ name: "Jumping Jacks", minutes: 5, met: 8.0 }],
       lifts: [
-        { name: "Back Squat", sets: 4, reps: 6, kg: round5(65) },
-        { name: "Bench Press", sets: 4, reps: 8, kg: round5(50) },
-        { name: "Bent-Over Row", sets: 3, reps: 10, kg: round5(45) },
+        { name: "Back Squat", sets: 3, reps: 8, kg: round2_5(25) },
+        { name: "Bench Press", sets: 3, reps: 8, kg: round2_5(20) },
+        { name: "Bent-Over Row", sets: 3, reps: 10, kg: round2_5(15) },
       ],
     };
   }
@@ -372,12 +372,12 @@ export function generateWorkoutPlan(profile: UserProfile | null | undefined): Wo
       dailySteps,
       activityMode: "walk",
       cardio: [
-        { name: "Jumping Jacks", minutes: 15, met: 8.0 },
-        { name: "Mountain Climbers", minutes: 10, met: 8.0 },
+        { name: "Jumping Jacks", minutes: 10, met: 8.0 },
+        { name: "Mountain Climbers", minutes: 8, met: 8.0 },
       ],
       lifts: [
-        { name: "Deadlift", sets: 3, reps: 6, kg: round5(80) },
-        { name: "Overhead Press", sets: 3, reps: 8, kg: round5(35) },
+        { name: "Deadlift", sets: 3, reps: 6, kg: round2_5(30) },
+        { name: "Overhead Press", sets: 3, reps: 8, kg: round2_5(15) },
         { name: "Plank", sets: 3, reps: 1, kg: 0 },
       ],
     };
@@ -386,16 +386,16 @@ export function generateWorkoutPlan(profile: UserProfile | null | undefined): Wo
   if (bt === "recomp") {
     return {
       title: "Core Recomp & Metabolic Circuit",
-      focus: "Combine 10k-range daily movement with high-tension lifts to trim the waist.",
+      focus: "Combine daily movement with controlled lifts to build strength and trim waist.",
       dailySteps,
       activityMode: goal === "endurance" ? "run" : "walk",
       cardio: [
-        { name: "High Knees", minutes: 10, met: 8.5 },
-        { name: "Mountain Climbers", minutes: 10, met: 8.0 },
+        { name: "High Knees", minutes: 8, met: 8.5 },
+        { name: "Mountain Climbers", minutes: 8, met: 8.0 },
       ],
       lifts: [
-        { name: "Back Squat", sets: 4, reps: 8, kg: round5(70) },
-        { name: "Bent-Over Row", sets: 4, reps: 10, kg: round5(50) },
+        { name: "Back Squat", sets: 3, reps: 8, kg: round2_5(25) },
+        { name: "Bent-Over Row", sets: 3, reps: 10, kg: round2_5(20) },
         { name: "Plank", sets: 3, reps: 1, kg: 0 },
       ],
     };
@@ -404,17 +404,17 @@ export function generateWorkoutPlan(profile: UserProfile | null | undefined): Wo
   // mesomorph
   return {
     title: goal === "endurance" ? "Athletic Conditioning & Run" : "Athletic Strength & Pace",
-    focus: "Balanced running/walking volume paired with progressive compound lifts.",
+    focus: "Balanced walking/running volume paired with realistic progressive lifts.",
     dailySteps,
     activityMode: goal === "lose" || goal === "endurance" ? "run" : "walk",
     cardio: [
-      { name: "Jump Rope", minutes: 10, met: 11.0 },
-      { name: "Burpees", minutes: 10, met: 9.5 },
+      { name: "Jump Rope", minutes: 8, met: 11.0 },
+      { name: "Burpees", minutes: 6, met: 9.5 },
     ],
     lifts: [
-      { name: "Back Squat", sets: 4, reps: 6, kg: round5(80) },
-      { name: "Deadlift", sets: 3, reps: 5, kg: round5(95) },
-      { name: "Bench Press", sets: 4, reps: 8, kg: round5(60) },
+      { name: "Back Squat", sets: 3, reps: 8, kg: round2_5(30) },
+      { name: "Deadlift", sets: 3, reps: 6, kg: round2_5(35) },
+      { name: "Bench Press", sets: 3, reps: 8, kg: round2_5(25) },
     ],
   };
 }

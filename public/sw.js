@@ -1,7 +1,9 @@
-const CACHE_NAME = "welllapse-offline-v10";
+const CACHE_NAME = "welllapse-offline-v11";
 const PRECACHE_ROUTES = [
   "/",
   "/train",
+  "/workout",
+  "/pro",
   "/checkin",
   "/scan",
   "/meditate",

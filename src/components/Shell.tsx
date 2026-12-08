@@ -28,8 +28,9 @@ const ROUTES = [
   { key: "01", href: "/", label: "Today" },
   { key: "02", href: "/checkin", label: "Frame" },
   { key: "03", href: "/scan", label: "Scan" },
-  { key: "04", href: "/train", label: "Train" },
-  { key: "05", href: "/meditate", label: "Temple" },
+  { key: "04", href: "/train", label: "Walk" },
+  { key: "05", href: "/workout", label: "Workout" },
+  { key: "06", href: "/meditate", label: "Temple" },
 ];
 
 export default function Shell() {
@@ -81,13 +82,21 @@ export default function Shell() {
     <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-ink/25 bg-stock/95 backdrop-blur-sm">
       <div className="mx-auto flex h-[68px] max-w-[1600px] items-stretch gap-0 px-3 md:px-6">
         <div className="hidden shrink-0 flex-col justify-center pr-5 md:flex">
-          <span className="text-[15px] font-black uppercase leading-none tracking-[-0.03em]">
-            Proof&nbsp;Sheet
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[15px] font-black uppercase leading-none tracking-[-0.03em]">
+              Proof&nbsp;Sheet
+            </span>
+            <Link
+              href="/pro"
+              className="border border-vermilion bg-vermilion/10 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-[0.1em] text-vermilion uppercase hover:bg-vermilion hover:text-white"
+            >
+              Pro
+            </Link>
+          </div>
           <span className="label mt-1">Daily body log · № 12</span>
         </div>
 
-        <div className="grid min-w-0 flex-1 grid-cols-5 items-stretch md:flex">
+        <div className="grid min-w-0 flex-1 grid-cols-6 items-stretch md:flex">
           {ROUTES.map((r) => {
             const active =
               r.href === "/" ? pathname === "/" : pathname.startsWith(r.href);

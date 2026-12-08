@@ -6,15 +6,20 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.hardware.Sensor;
+import android.hardware.SensorManager;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.view.View;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -41,6 +46,8 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+
+import org.json.JSONObject;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -98,6 +105,12 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
 
+    private final ActivityResultLauncher<String[]> stepPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+                startStepService(StepCounterService.ACTION_START);
+                dispatchNativeStepsEvent();
+            });
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -120,6 +133,12 @@ public class MainActivity extends AppCompatActivity {
             loadInitialUrl();
         }
     }
+
+    private final ActivityResultLauncher<String[]> stepPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+                startStepService(StepCounterService.ACTION_START);
+                dispatchNativeStepsEvent();
+            });
 
     @SuppressLint("SetJavaScriptEnabled")
     private void configureWebView() {
@@ -150,6 +169,8 @@ public class MainActivity extends AppCompatActivity {
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
         cookieManager.setAcceptThirdPartyCookies(webView, true);
+
+        webView.addJavascriptInterface(new WelllapseStepBridge(), "WelllapseAndroid");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -409,6 +430,69 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private boolean checkStepPermissions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void requestStepPermissionsAndStart() {
+        List<String> missing = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION)
+                != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.ACTIVITY_RECOGNITION);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+        if (missing.isEmpty()) {
+            startStepService(StepCounterService.ACTION_START);
+            dispatchNativeStepsEvent();
+        } else {
+            stepPermissionLauncher.launch(missing.toArray(new String[0]));
+        }
+    }
+
+    private void startStepService(String action) {
+        Intent intent = new Intent(this, StepCounterService.class);
+        intent.setAction(action);
+        if (StepCounterService.ACTION_START.equals(action)) {
+            ContextCompat.startForegroundService(this, intent);
+        } else {
+            startService(intent);
+        }
+    }
+
+    private void dispatchNativeStepsEvent() {
+        if (webView == null) return;
+        webView.post(() -> webView.evaluateJavascript(
+                "window.dispatchEvent(new Event('welllapse:native-steps'));",
+                null
+        ));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) {
+            webView.onResume();
+            dispatchNativeStepsEvent();
+        }
+    }
+
     @Override
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
@@ -421,5 +505,79 @@ public class MainActivity extends AppCompatActivity {
             webView.destroy();
         }
         super.onDestroy();
+    }
+
+    private final class WelllapseStepBridge {
+
+        @JavascriptInterface
+        public boolean hasStepSensor() {
+            SensorManager sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+            if (sm == null) return false;
+            return sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null
+                    || sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null;
+        }
+
+        @JavascriptInterface
+        public boolean hasPermissions() {
+            return checkStepPermissions();
+        }
+
+        @JavascriptInterface
+        public void requestPermissionsAndStart() {
+            runOnUiThread(MainActivity.this::requestStepPermissionsAndStart);
+        }
+
+        @JavascriptInterface
+        public void startTracking() {
+            runOnUiThread(() -> {
+                if (!checkStepPermissions()) {
+                    requestStepPermissionsAndStart();
+                } else {
+                    startStepService(StepCounterService.ACTION_START);
+                    dispatchNativeStepsEvent();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void pauseTracking() {
+            runOnUiThread(() -> {
+                startStepService(StepCounterService.ACTION_PAUSE);
+                dispatchNativeStepsEvent();
+            });
+        }
+
+        @JavascriptInterface
+        public void resetTracking() {
+            runOnUiThread(() -> {
+                startStepService(StepCounterService.ACTION_RESET);
+                dispatchNativeStepsEvent();
+            });
+        }
+
+        @JavascriptInterface
+        public String getStepSnapshotJson() {
+            try {
+                SharedPreferences prefs = getSharedPreferences(StepCounterService.PREFS_NAME, MODE_PRIVATE);
+                JSONObject obj = new JSONObject();
+                obj.put("supported", hasStepSensor());
+                obj.put("permitted", checkStepPermissions());
+                obj.put("running", prefs.getBoolean(StepCounterService.KEY_RUNNING, false));
+                obj.put("steps", prefs.getInt(StepCounterService.KEY_STEPS, 0));
+                obj.put("startedAtMs", prefs.getLong(StepCounterService.KEY_STARTED_AT, 0L));
+                return obj.toString();
+            } catch (Exception e) {
+                return "{\"supported\":false,\"permitted\":false,\"running\":false,\"steps\":0,\"startedAtMs\":0}";
+            }
+        }
+
+        @JavascriptInterface
+        public void openPlayStoreBilling(String sku) {
+            runOnUiThread(() -> {
+                Uri playUri = Uri.parse("https://play.google.com/store/account/subscriptions?sku="
+                        + Uri.encode(sku != null ? sku : "") + "&package=" + getPackageName());
+                openExternalUri(playUri);
+            });
+        }
     }
 }
