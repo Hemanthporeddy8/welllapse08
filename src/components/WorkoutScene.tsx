@@ -156,16 +156,18 @@ function AthleteFigure({
   const shirt = palette.shirt;
   const shorts = palette.shorts;
   const accent = palette.accent;
-  const matProps = (color: string) => ({
-    color,
-    metalness: palette.metal,
-    roughness: palette.rough,
-    wireframe: palette.wire,
-    transparent: palette.op < 1,
-    opacity: palette.op,
-    emissive: palette.emissive,
-    emissiveIntensity: palette.emissive === "#000000" ? 0 : 0.35,
-  });
+  const bodyBuild = {
+    athletic: { w: 1.0, d: 1.0, limb: 1.0, bun: false, visor: false },
+    marble: { w: 1.12, d: 1.08, limb: 1.08, bun: false, visor: false },
+    carbon: { w: 1.18, d: 1.1, limb: 1.05, bun: false, visor: true },
+    hologram: { w: 0.95, d: 0.95, limb: 0.92, bun: false, visor: true },
+    obsidian: { w: 0.9, d: 0.9, limb: 0.88, bun: true, visor: false },
+    bronze: { w: 1.24, d: 1.15, limb: 1.16, bun: false, visor: false },
+    tactical: { w: 1.1, d: 1.05, limb: 1.08, bun: false, visor: false },
+    cyber: { w: 0.92, d: 0.92, limb: 0.9, bun: true, visor: true },
+    timber: { w: 0.86, d: 0.86, limb: 0.84, bun: false, visor: false },
+    glass: { w: 1.04, d: 1.0, limb: 0.96, bun: true, visor: false },
+  }[modelStyle] ?? { w: 1.0, d: 1.0, limb: 1.0, bun: false, visor: false };
 
   useFrame((_, delta) => {
     if (!paused) {
@@ -224,7 +226,7 @@ function AthleteFigure({
       barPos = [0, 1.48 + 0.42 * rep, 0.22 - 0.16 * rep];
     } else if (kind === "push-up") {
       const rep = shapeRep((1 - Math.cos(t * 2.3)) * 0.5);
-      rootY = -0.62 - 0.14 * rep;
+      rootY = 0.34 - 0.14 * rep;
       rootRotX = 1.46;
       rootRotY = 0.85;
       headX = -0.35;
@@ -295,7 +297,7 @@ function AthleteFigure({
       barPos = [0, 0.75 + 0.24 * rep, 0.36];
     } else if (kind === "plank") {
       const breath = Math.sin(t * 2.0) * 0.015;
-      rootY = -0.62 + breath;
+      rootY = 0.28 + breath;
       rootRotX = 1.46;
       rootRotY = 0.85;
       headX = -0.35;
@@ -340,7 +342,7 @@ function AthleteFigure({
       }
     } else if (kind === "mountain-climbers") {
       const p = Math.sin(t * 7.5);
-      rootY = -0.62;
+      rootY = 0.32;
       rootRotX = 1.42;
       rootRotY = 0.85;
       armLX = -1.42;
@@ -461,7 +463,7 @@ function AthleteFigure({
       )}
 
       {/* Athletic Human Figure */}
-      <group ref={rootRef}>
+      <group ref={rootRef} scale={[bodyBuild.w, 1, bodyBuild.d]}>
         <group ref={pelvisRef} position={[0, 0.96, 0]}>
           <mesh position={[0, -0.05, 0]} scale={[1.05, 0.8, 0.8]}>
             <sphereGeometry args={[0.145, 16, 12]} />
@@ -501,6 +503,18 @@ function AthleteFigure({
                 <boxGeometry args={[0.018, 0.036, 0.022]} />
                 <meshStandardMaterial color={skin} roughness={0.65} />
               </mesh>
+              {bodyBuild.bun && (
+                <mesh position={[0, 0.11, -0.11]}>
+                  <sphereGeometry args={[0.055, 12, 10]} />
+                  <meshStandardMaterial color={hair} roughness={0.85} />
+                </mesh>
+              )}
+              {bodyBuild.visor && (
+                <mesh position={[0, 0.02, 0.112]}>
+                  <boxGeometry args={[0.14, 0.034, 0.03]} />
+                  <meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={0.4} roughness={0.2} />
+                </mesh>
+              )}
             </group>
 
             {/* Left & Right Athletic Arms */}
