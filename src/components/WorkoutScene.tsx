@@ -20,6 +20,21 @@ export type WorkoutKind =
   | "jump-rope"
   | "squat-jumps";
 
+export const MODEL_STYLES = [
+  { id: "athletic", label: "01 · Realistic Athletic", desc: "Natural skin, compression tee & shoes" },
+  { id: "marble", label: "02 · Matte Marble", desc: "Clean anatomy sculpture finish" },
+  { id: "carbon", label: "03 · Carbon & Titanium", desc: "Dark carbon body with metallic joints" },
+  { id: "hologram", label: "04 · Wireframe Scan", desc: "Teal biomechanics wireframe" },
+  { id: "obsidian", label: "05 · Editorial Ink", desc: "Obsidian matte with vermilion rings" },
+  { id: "bronze", label: "06 · Cast Bronze", desc: "Warm metallic athletic statue" },
+  { id: "tactical", label: "07 · Tactical Trainer", desc: "Olive-slate pro gym gear" },
+  { id: "cyber", label: "08 · Neon Cyber", desc: "Midnight suit with emissive blue" },
+  { id: "timber", label: "09 · Walnut Mannequin", desc: "Artist wood form with steel joints" },
+  { id: "glass", label: "10 · Frosted Glass", desc: "Translucent glass & chrome core" },
+] as const;
+
+export type ModelStyleId = (typeof MODEL_STYLES)[number]["id"];
+
 const PLATE_COLORS: Record<number, string> = {
   20: "#1f5fa8",
   15: "#d69e2e",
@@ -97,6 +112,7 @@ function AthleteFigure({
   speedMul = 1,
   pauseBottom = false,
   weighted = true,
+  modelStyle = "athletic",
 }: {
   kind: string;
   paused: boolean;
@@ -105,6 +121,7 @@ function AthleteFigure({
   speedMul?: number;
   pauseBottom?: boolean;
   weighted?: boolean;
+  modelStyle?: string;
 }) {
   const rootRef = useRef<Group>(null);
   const pelvisRef = useRef<Group>(null);
@@ -121,11 +138,34 @@ function AthleteFigure({
   const barRef = useRef<Group>(null);
   const timeRef = useRef(0);
 
-  const skin = "#c9936d";
-  const hair = "#1a1817";
-  const shirt = "#262a31";
-  const shorts = "#15171c";
-  const accent = "#e03c1f";
+  const palette = {
+    athletic: { skin: "#c9936d", hair: "#1a1817", shirt: "#262a31", shorts: "#15171c", accent: "#e03c1f", metal: 0.08, rough: 0.72, wire: false, op: 1, emissive: "#000000" },
+    marble: { skin: "#dbd5ca", hair: "#c7c0b3", shirt: "#cfc8bb", shorts: "#bfb7a8", accent: "#8c8375", metal: 0.05, rough: 0.88, wire: false, op: 1, emissive: "#000000" },
+    carbon: { skin: "#232730", hair: "#15181e", shirt: "#1a1d24", shorts: "#12141a", accent: "#9aa5b4", metal: 0.75, rough: 0.32, wire: false, op: 1, emissive: "#000000" },
+    hologram: { skin: "#2dd4bf", hair: "#5eead4", shirt: "#14b8a6", shorts: "#0d9488", accent: "#99f6e4", metal: 0.2, rough: 0.3, wire: true, op: 0.85, emissive: "#0f766e" },
+    obsidian: { skin: "#16171a", hair: "#0d0e10", shirt: "#1c1e22", shorts: "#111215", accent: "#e03c1f", metal: 0.2, rough: 0.65, wire: false, op: 1, emissive: "#000000" },
+    bronze: { skin: "#b07d4f", hair: "#8a5f38", shirt: "#9c6d42", shorts: "#7d5531", accent: "#e2b07a", metal: 0.78, rough: 0.28, wire: false, op: 1, emissive: "#000000" },
+    tactical: { skin: "#c48d68", hair: "#181615", shirt: "#3b4639", shorts: "#1d221c", accent: "#d97706", metal: 0.1, rough: 0.78, wire: false, op: 1, emissive: "#000000" },
+    cyber: { skin: "#182032", hair: "#0f172a", shirt: "#111827", shorts: "#0b1120", accent: "#38bdf8", metal: 0.5, rough: 0.35, wire: false, op: 1, emissive: "#0284c7" },
+    timber: { skin: "#b88a5a", hair: "#7c5633", shirt: "#a37648", shorts: "#8a6036", accent: "#374151", metal: 0.12, rough: 0.82, wire: false, op: 1, emissive: "#000000" },
+    glass: { skin: "#cbd5e1", hair: "#94a3b8", shirt: "#e2e8f0", shorts: "#94a3b8", accent: "#f8fafc", metal: 0.3, rough: 0.14, wire: false, op: 0.55, emissive: "#1e293b" },
+  }[modelStyle] ?? { skin: "#c9936d", hair: "#1a1817", shirt: "#262a31", shorts: "#15171c", accent: "#e03c1f", metal: 0.08, rough: 0.72, wire: false, op: 1, emissive: "#000000" };
+
+  const skin = palette.skin;
+  const hair = palette.hair;
+  const shirt = palette.shirt;
+  const shorts = palette.shorts;
+  const accent = palette.accent;
+  const matProps = (color: string) => ({
+    color,
+    metalness: palette.metal,
+    roughness: palette.rough,
+    wireframe: palette.wire,
+    transparent: palette.op < 1,
+    opacity: palette.op,
+    emissive: palette.emissive,
+    emissiveIntensity: palette.emissive === "#000000" ? 0 : 0.35,
+  });
 
   useFrame((_, delta) => {
     if (!paused) {
@@ -590,6 +630,7 @@ export default function WorkoutScene({
   speedMul = 1,
   pauseBottom = false,
   weighted = true,
+  modelStyle = "athletic",
 }: {
   kind: string;
   paused?: boolean;
@@ -598,6 +639,7 @@ export default function WorkoutScene({
   speedMul?: number;
   pauseBottom?: boolean;
   weighted?: boolean;
+  modelStyle?: string;
 }) {
   const canWebGL = useSyncExternalStore(subscribeNoop, getWebGLSnapshot, getServerSnapshot);
   const [lost, setLost] = useState(false);
@@ -653,6 +695,7 @@ export default function WorkoutScene({
           speedMul={speedMul}
           pauseBottom={pauseBottom}
           weighted={weighted}
+          modelStyle={modelStyle}
         />
 
         <ContactShadows

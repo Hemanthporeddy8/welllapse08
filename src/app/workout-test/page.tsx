@@ -2,23 +2,18 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import WorkoutScene from "@/components/WorkoutScene";
-import {
-  STRENGTH_EXERCISES,
-  WORKOUT_VARIATIONS,
-  emptyPlates,
-} from "@/lib/workout-data";
+import WorkoutScene, { MODEL_STYLES, type ModelStyleId } from "@/components/WorkoutScene";
+import { STRENGTH_EXERCISES, emptyPlates } from "@/lib/workout-data";
 
 export default function WorkoutTestPage() {
   const [selectedName, setSelectedName] = useState(STRENGTH_EXERCISES[0].name);
-  const [variationId, setVariationId] = useState(WORKOUT_VARIATIONS[0].id);
+  const [modelStyle, setModelStyle] = useState<ModelStyleId>(MODEL_STYLES[0].id);
   const [weighted, setWeighted] = useState(true);
   const [paused, setPaused] = useState(false);
 
   const exercise =
     STRENGTH_EXERCISES.find((e) => e.name === selectedName) ?? STRENGTH_EXERCISES[0];
-  const variation =
-    WORKOUT_VARIATIONS.find((v) => v.id === variationId) ?? WORKOUT_VARIATIONS[0];
+  const styleInfo = MODEL_STYLES.find((m) => m.id === modelStyle) ?? MODEL_STYLES[0];
   const plates = { ...emptyPlates(), ...exercise.defaultPlates };
 
   return (
@@ -48,9 +43,8 @@ export default function WorkoutTestPage() {
                 paused={paused}
                 barKg={exercise.defaultBarKg}
                 plates={plates}
-                speedMul={variation.speedMul}
-                pauseBottom={variation.pauseBottom}
                 weighted={weighted && !exercise.isBodyweight}
+                modelStyle={modelStyle}
               />
             </div>
 
@@ -77,10 +71,10 @@ export default function WorkoutTestPage() {
 
             <div className="border border-white/15 bg-white/5 p-3">
               <p className="font-mono text-[11px] text-amber-300 uppercase">
-                {exercise.name} · {variation.label}
+                {exercise.name} · {styleInfo.label}
               </p>
               <p className="mt-1 text-[13px] text-paper/80">{exercise.cue}</p>
-              <p className="mt-1 font-mono text-[11px] text-paper/55">{variation.tempoNote}</p>
+              <p className="mt-1 font-mono text-[11px] text-paper/55">{styleInfo.desc}</p>
             </div>
           </div>
 
@@ -107,20 +101,20 @@ export default function WorkoutTestPage() {
             </div>
 
             <div>
-              <p className="label !text-paper/60">10 Variations</p>
+              <p className="label !text-paper/60">10 Character / 3D Model Styles</p>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
-                {WORKOUT_VARIATIONS.map((v) => (
+                {MODEL_STYLES.map((m) => (
                   <button
-                    key={v.id}
+                    key={m.id}
                     type="button"
-                    onClick={() => setVariationId(v.id)}
+                    onClick={() => setModelStyle(m.id)}
                     className={`border px-3 py-2.5 text-left font-mono text-[10px] uppercase ${
-                      variationId === v.id
+                      modelStyle === m.id
                         ? "border-teal bg-teal/25 text-white"
                         : "border-white/15 bg-white/5 text-paper/75 hover:border-white/40"
                     }`}
                   >
-                    {v.label}
+                    {m.label}
                   </button>
                 ))}
               </div>
