@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import ExerciseFigure from "@/components/ExerciseFigure";
+import WorkoutScene from "@/components/WorkoutScene";
 import { api } from "@/lib/client";
 import { dayOf, todayKey } from "@/lib/days";
 import { STORE_UPDATED_EVENT } from "@/lib/local-store";
@@ -370,9 +371,9 @@ export default function WorkoutPage() {
       {/* ACTIVE LIVE SESSION OVERLAY / STAGE */}
       {liveCardio && (
         <section className="border-b-4 border-vermilion bg-ink px-5 py-8 text-paper md:px-10">
-          <div className="mx-auto grid max-w-[1400px] items-center gap-8 md:grid-cols-[180px_1fr]">
-            <div className="mx-auto w-[160px] border border-white/20 bg-paper p-2">
-              <ExerciseFigure kind={liveCardio.exercise.kind} className="block w-full" />
+          <div className="mx-auto grid max-w-[1400px] items-center gap-8 md:grid-cols-[320px_1fr]">
+            <div className="h-[260px] w-full overflow-hidden border border-white/20 bg-[#13161c]">
+              <WorkoutScene kind={liveCardio.exercise.kind} paused={liveCardio.paused} />
             </div>
             <div>
               <p className="label !text-vermilion">Live Cardio In Progress</p>
@@ -435,9 +436,14 @@ export default function WorkoutPage() {
             const cur = liveStrength.queue[liveStrength.exerciseIdx];
             if (!cur) return null;
             return (
-              <div className="mx-auto grid max-w-[1400px] items-center gap-8 md:grid-cols-[180px_1fr]">
-                <div className="mx-auto w-[160px] border border-white/20 bg-paper p-2">
-                  <ExerciseFigure kind={cur.kind} className="block w-full" />
+              <div className="mx-auto grid max-w-[1400px] items-center gap-8 md:grid-cols-[320px_1fr]">
+                <div className="h-[260px] w-full overflow-hidden border border-white/20 bg-[#13161c]">
+                  <WorkoutScene
+                    kind={cur.kind}
+                    paused={liveStrength.paused}
+                    barKg={cur.barKg}
+                    plates={cur.plates}
+                  />
                 </div>
                 <div>
                   <p className="label !text-teal-300">
