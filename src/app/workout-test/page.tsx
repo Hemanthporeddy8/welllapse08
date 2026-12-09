@@ -101,8 +101,8 @@ export default function WorkoutTestPage() {
             </div>
 
             <div>
-              <p className="label !text-paper/60">10 Character / 3D Model Styles</p>
-              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+              <p className="label !text-paper/60">Real Rigged 3D Characters (GLB)</p>
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {MODEL_STYLES.map((m) => (
                   <button
                     key={m.id}
