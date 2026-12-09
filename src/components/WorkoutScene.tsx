@@ -174,6 +174,7 @@ function RiggedAthlete({
     for (const name of BONE_NAMES) setDelta(name, 0, 0, 0);
 
     let rootY = yOffset;
+    let rootZ = 0;
     let rootRotX = 0;
     let rootRotY = 0.48;
     let barPos: [number, number, number] = [0, 1.4, 0];
@@ -256,9 +257,10 @@ function RiggedAthlete({
       const isPush = kind === "push-up";
       const rep = isPush ? shapeRep((1 - Math.cos(t * 2.3)) * 0.5) : 0;
       const breath = Math.sin(t * 2.0) * 0.01;
-      rootY = yOffset + 0.24 - 0.12 * rep + breath;
-      rootRotX = Math.PI / 2;
-      rootRotY = 0.85;
+      rootY = yOffset + 0.36 - 0.14 * rep + breath;
+      rootZ = 0.72;
+      rootRotX = -Math.PI / 2;
+      rootRotY = 0.65;
       setDelta("mixamorigNeck", -0.35, 0, 0);
       setDelta("mixamorigLeftArm", -1.35 + 0.4 * rep, 0, 0.12);
       setDelta("mixamorigRightArm", -1.35 + 0.4 * rep, 0, -0.12);
@@ -298,6 +300,7 @@ function RiggedAthlete({
 
     if (rootRef.current) {
       rootRef.current.position.y = rootY;
+      rootRef.current.position.z = rootZ;
       rootRef.current.rotation.x = rootRotX;
       rootRef.current.rotation.y = rootRotY;
     }
