@@ -94,11 +94,17 @@ function AthleteFigure({
   paused,
   barKg,
   plates,
+  speedMul = 1,
+  pauseBottom = false,
+  weighted = true,
 }: {
   kind: string;
   paused: boolean;
   barKg: number;
   plates?: PlateCounts;
+  speedMul?: number;
+  pauseBottom?: boolean;
+  weighted?: boolean;
 }) {
   const rootRef = useRef<Group>(null);
   const pelvisRef = useRef<Group>(null);
@@ -123,9 +129,11 @@ function AthleteFigure({
 
   useFrame((_, delta) => {
     if (!paused) {
-      timeRef.current += Math.min(delta, 0.08);
+      timeRef.current += Math.min(delta, 0.08) * speedMul;
     }
     const t = timeRef.current;
+    const shapeRep = (raw: number) =>
+      pauseBottom ? Math.min(1, Math.max(0, (raw - 0.1) / 0.72)) : raw;
 
     // Default neutral standing
     let rootY = 0;
@@ -149,8 +157,8 @@ function AthleteFigure({
     let barPos: [number, number, number] = [0, 1.4, 0];
     let barRotX = 0;
 
-    if (kind === "squat") {
-      const rep = (1 - Math.cos(t * 2.1)) * 0.5; // 0..1 smooth squat depth
+    if (kind === "squat" || kind === "goblet-squat") {
+      const rep = shapeRep((1 - Math.cos(t * 2.1)) * 0.5);
       rootY = -0.34 * rep;
       torsoX = 0.42 * rep;
       headX = -0.25 * rep;
@@ -160,14 +168,46 @@ function AthleteFigure({
       thighRZ = -0.14;
       shinLX = 1.35 * rep;
       shinRX = 1.35 * rep;
-      // Hands gripping bar behind neck
-      armLX = -0.35;
-      armRX = -0.35;
-      armLZ = 0.95;
-      armRZ = -0.95;
-      foreLX = -1.75;
-      foreRX = -1.75;
+      armLX = kind === "goblet-squat" ? -0.95 : -0.35;
+      armRX = kind === "goblet-squat" ? -0.95 : -0.35;
+      armLZ = kind === "goblet-squat" ? 0.25 : 0.95;
+      armRZ = kind === "goblet-squat" ? -0.25 : -0.95;
+      foreLX = kind === "goblet-squat" ? -1.45 : -1.75;
+      foreRX = kind === "goblet-squat" ? -1.45 : -1.75;
       barPos = [0, 1.46 - 0.34 * rep, -0.08 + 0.18 * rep];
+    } else if (kind === "overhead-press") {
+      const rep = shapeRep((1 - Math.cos(t * 2.1)) * 0.5);
+      armLX = -0.2 - 2.6 * rep;
+      armRX = -0.2 - 2.6 * rep;
+      foreLX = -1.55 * (1 - rep);
+      foreRX = -1.55 * (1 - rep);
+      barPos = [0, 1.48 + 0.42 * rep, 0.22 - 0.16 * rep];
+    } else if (kind === "push-up") {
+      const rep = shapeRep((1 - Math.cos(t * 2.3)) * 0.5);
+      rootY = -0.62 - 0.14 * rep;
+      rootRotX = 1.46;
+      rootRotY = 0.85;
+      headX = -0.35;
+      armLX = -1.45 + 0.45 * rep;
+      armRX = -1.45 + 0.45 * rep;
+      foreLX = -1.2 * rep;
+      foreRX = -1.2 * rep;
+    } else if (kind === "lunge") {
+      const rep = shapeRep((1 - Math.cos(t * 2.0)) * 0.5);
+      rootY = -0.28 * rep;
+      thighLX = -1.1 * rep;
+      shinLX = 1.15 * rep;
+      thighRX = 0.72 * rep;
+      shinRX = 1.1 * rep;
+      armLX = -0.25 * rep;
+      armRX = -0.25 * rep;
+    } else if (kind === "curl") {
+      const rep = shapeRep((1 - Math.cos(t * 2.4)) * 0.5);
+      armLX = 0.08;
+      armRX = 0.08;
+      foreLX = -0.15 - 1.75 * rep;
+      foreRX = -0.15 - 1.75 * rep;
+      barPos = [0, 0.92 + 0.36 * rep, 0.28];
     } else if (kind === "deadlift") {
       const rep = (1 - Math.cos(t * 1.9)) * 0.5; // 0=top, 1=floor
       rootY = -0.22 * rep;
@@ -344,7 +384,14 @@ function AthleteFigure({
     }
   });
 
-  const showBarbell = kind === "squat" || kind === "deadlift" || kind === "bench-press" || kind === "row";
+  const showBarbell =
+    weighted &&
+    (kind === "squat" ||
+      kind === "deadlift" ||
+      kind === "bench-press" ||
+      kind === "row" ||
+      kind === "overhead-press" ||
+      kind === "curl");
 
   return (
     <group>
@@ -540,11 +587,17 @@ export default function WorkoutScene({
   paused = false,
   barKg = 10,
   plates,
+  speedMul = 1,
+  pauseBottom = false,
+  weighted = true,
 }: {
   kind: string;
   paused?: boolean;
   barKg?: number;
   plates?: PlateCounts;
+  speedMul?: number;
+  pauseBottom?: boolean;
+  weighted?: boolean;
 }) {
   const canWebGL = useSyncExternalStore(subscribeNoop, getWebGLSnapshot, getServerSnapshot);
   const [lost, setLost] = useState(false);
@@ -592,7 +645,15 @@ export default function WorkoutScene({
           <meshStandardMaterial color="#6e5239" roughness={0.85} />
         </mesh>
 
-        <AthleteFigure kind={kind} paused={paused} barKg={barKg} plates={plates} />
+        <AthleteFigure
+          kind={kind}
+          paused={paused}
+          barKg={barKg}
+          plates={plates}
+          speedMul={speedMul}
+          pauseBottom={pauseBottom}
+          weighted={weighted}
+        />
 
         <ContactShadows
           frames={1}

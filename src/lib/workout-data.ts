@@ -50,6 +50,27 @@ export type StrengthExercise = {
   cue: string;
 };
 
+export type WorkoutVariation = {
+  id: string;
+  label: string;
+  tempoNote: string;
+  speedMul: number;
+  pauseBottom: boolean;
+};
+
+export const WORKOUT_VARIATIONS: WorkoutVariation[] = [
+  { id: "standard", label: "01 · Standard Form", tempoNote: "Controlled 2s down · 2s up", speedMul: 1.0, pauseBottom: false },
+  { id: "slow-eccentric", label: "02 · Slow Eccentric", tempoNote: "3s slow lower · 1s drive", speedMul: 0.65, pauseBottom: false },
+  { id: "explosive", label: "03 · Explosive Power", tempoNote: "Fast drive · controlled return", speedMul: 1.45, pauseBottom: false },
+  { id: "paused", label: "04 · Paused Bottom", tempoNote: "Hold 1.5s at peak tension", speedMul: 0.85, pauseBottom: true },
+  { id: "tempo-burn", label: "05 · High-Rep Pump", tempoNote: "Continuous rhythmic flow", speedMul: 1.3, pauseBottom: false },
+  { id: "isometric", label: "06 · Isometric Hold", tempoNote: "Static mid-range tension", speedMul: 0.25, pauseBottom: true },
+  { id: "pulse", label: "07 · 1.5 Rep Pulse", tempoNote: "Deepen + pulse before lockout", speedMul: 1.15, pauseBottom: true },
+  { id: "unilateral", label: "08 · Alternating Focus", tempoNote: "Balanced left-right control", speedMul: 0.95, pauseBottom: false },
+  { id: "mobility", label: "09 · Mobility Warmup", tempoNote: "Light smooth full range", speedMul: 0.8, pauseBottom: false },
+  { id: "heavy-peak", label: "10 · Heavy Bracing", tempoNote: "Deliberate braced reps", speedMul: 0.72, pauseBottom: true },
+];
+
 export const STRENGTH_EXERCISES: StrengthExercise[] = [
   {
     name: "Back Squat",
@@ -58,7 +79,7 @@ export const STRENGTH_EXERCISES: StrengthExercise[] = [
     defaultSets: 3,
     defaultReps: 8,
     defaultBarKg: 10,
-    defaultPlates: { 5: 2 }, // 10 + 10 = 20kg realistic beginner load
+    defaultPlates: { 5: 2 },
     cue: "Brace your core, push knees slightly outward, descend under control.",
   },
   {
@@ -68,7 +89,7 @@ export const STRENGTH_EXERCISES: StrengthExercise[] = [
     defaultSets: 3,
     defaultReps: 6,
     defaultBarKg: 10,
-    defaultPlates: { 10: 2 }, // 10 + 20 = 30kg realistic everyday starting load
+    defaultPlates: { 10: 2 },
     cue: "Flat neutral spine, push floor away through heels, lock out smoothly.",
   },
   {
@@ -78,7 +99,7 @@ export const STRENGTH_EXERCISES: StrengthExercise[] = [
     defaultSets: 3,
     defaultReps: 8,
     defaultBarKg: 10,
-    defaultPlates: { 5: 2 }, // 20kg
+    defaultPlates: { 5: 2 },
     cue: "Shoulder blades tucked into bench, lower gently to mid-chest.",
   },
   {
@@ -88,25 +109,66 @@ export const STRENGTH_EXERCISES: StrengthExercise[] = [
     defaultSets: 3,
     defaultReps: 10,
     defaultBarKg: 0,
-    defaultPlates: { 5: 2, 2.5: 2 }, // 15kg total dumbbell/plates
+    defaultPlates: { 5: 2, 2.5: 2 },
     cue: "Hinge cleanly at hips, pull elbows past ribs without jerking.",
   },
   {
     name: "Overhead Press",
-    kind: "bench-press",
+    kind: "overhead-press",
     met: 5.5,
     defaultSets: 3,
     defaultReps: 8,
     defaultBarKg: 10,
-    defaultPlates: { 2.5: 2 }, // 15kg
+    defaultPlates: { 2.5: 2 },
     cue: "Tight glutes and ribs, press straight overhead cleanly.",
   },
   {
-    name: "Plank",
+    name: "Push-Up",
+    kind: "push-up",
+    met: 4.5,
+    defaultSets: 3,
+    defaultReps: 12,
+    isBodyweight: true,
+    defaultBarKg: 0,
+    defaultPlates: {},
+    cue: "Hands under shoulders, body straight, lower chest cleanly to floor.",
+  },
+  {
+    name: "Forward Lunge",
+    kind: "lunge",
+    met: 5.0,
+    defaultSets: 3,
+    defaultReps: 10,
+    defaultBarKg: 0,
+    defaultPlates: { 5: 2 },
+    cue: "Step forward with tall torso, drop back knee softly, drive back up.",
+  },
+  {
+    name: "Bicep Curl",
+    kind: "curl",
+    met: 3.8,
+    defaultSets: 3,
+    defaultReps: 12,
+    defaultBarKg: 0,
+    defaultPlates: { 5: 2 },
+    cue: "Elbows pinned to sides, curl smoothly without swinging shoulders.",
+  },
+  {
+    name: "Goblet Squat",
+    kind: "goblet-squat",
+    met: 5.2,
+    defaultSets: 3,
+    defaultReps: 10,
+    defaultBarKg: 0,
+    defaultPlates: { 10: 1 },
+    cue: "Hold weight at chest, sit deep between knees, keep chest proud.",
+  },
+  {
+    name: "Plank Hold",
     kind: "plank",
     met: 3.2,
     defaultSets: 3,
-    defaultReps: 45, // 45s hold
+    defaultReps: 45,
     isBodyweight: true,
     defaultBarKg: 0,
     defaultPlates: {},

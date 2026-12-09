@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import ExerciseFigure from "@/components/ExerciseFigure";
 import WorkoutScene from "@/components/WorkoutScene";
 import { api } from "@/lib/client";
 import { dayOf, todayKey } from "@/lib/days";
@@ -13,6 +12,7 @@ import {
   CARDIO_EXERCISES,
   PLATE_SIZES,
   STRENGTH_EXERCISES,
+  WORKOUT_VARIATIONS,
   calcPlateWeight,
   emptyPlates,
   type CardioExercise,
@@ -26,6 +26,7 @@ type ConfiguredLift = {
   kind: string;
   met: number;
   isBodyweight?: boolean;
+  useWeight: boolean;
   cue: string;
   sets: number;
   reps: number;
@@ -61,6 +62,7 @@ function makeDefaultLifts(): Record<string, ConfiguredLift> {
       kind: s.kind,
       met: s.met,
       isBodyweight: s.isBodyweight,
+      useWeight: !s.isBodyweight,
       cue: s.cue,
       sets: s.defaultSets,
       reps: s.defaultReps,
@@ -95,6 +97,8 @@ export default function WorkoutPage() {
   const [lifts, setLifts] = useState<Record<string, ConfiguredLift>>(makeDefaultLifts);
   const [activeLiftName, setActiveLiftName] = useState<string>(STRENGTH_EXERCISES[0].name);
   const [queueNames, setQueueNames] = useState<string[]>(["Back Squat", "Bench Press"]);
+  const [showDemo, setShowDemo] = useState(true);
+  const [variationId, setVariationId] = useState<string>(WORKOUT_VARIATIONS[0].id);
 
   const [liveCardio, setLiveCardio] = useState<LiveCardioState | null>(null);
   const [liveStrength, setLiveStrength] = useState<LiveStrengthState | null>(null);
@@ -160,6 +164,23 @@ export default function WorkoutPage() {
   const todayWorkoutKcal = workoutToday.reduce((s, a) => s + a.kcal, 0);
 
   const selectedLift = lifts[activeLiftName] ?? lifts[STRENGTH_EXERCISES[0].name];
+  const activeVariation =
+    WORKOUT_VARIATIONS.find((v) => v.id === variationId) ?? WORKOUT_VARIATIONS[0];
+
+  function toggleUseWeight(name: string, weighted: boolean) {
+    setLifts((prev) => {
+      const cur = prev[name];
+      if (!cur) return prev;
+      return {
+        ...prev,
+        [name]: {
+          ...cur,
+          useWeight: weighted,
+          totalKg: weighted ? calcPlateWeight(cur.barKg, cur.plates) : 0,
+        },
+      };
+    });
+  }
 
   const queueItems = useMemo(
     () => queueNames.map((n) => lifts[n]).filter(Boolean),
@@ -537,30 +558,91 @@ export default function WorkoutPage() {
           </p>
         )}
 
-        <div className="flex flex-wrap gap-2 border-b-2 border-ink pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink pb-4">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setTab("strength")}
+              className={`px-5 py-2.5 text-[12px] font-bold tracking-[0.14em] uppercase ${
+                tab === "strength"
+                  ? "bg-ink text-paper"
+                  : "border border-ink/25 text-ink hover:bg-ink/5"
+              }`}
+            >
+              10 Workouts + Optional Weights
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("cardio")}
+              className={`px-5 py-2.5 text-[12px] font-bold tracking-[0.14em] uppercase ${
+                tab === "cardio"
+                  ? "bg-ink text-paper"
+                  : "border border-ink/25 text-ink hover:bg-ink/5"
+              }`}
+            >
+              Live Cardio Rounds
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={() => setTab("strength")}
-            className={`px-5 py-2.5 text-[12px] font-bold tracking-[0.14em] uppercase ${
-              tab === "strength"
-                ? "bg-ink text-paper"
-                : "border border-ink/25 text-ink hover:bg-ink/5"
+            onClick={() => setShowDemo((v) => !v)}
+            className={`px-4 py-2.5 text-[12px] font-bold tracking-[0.14em] uppercase ${
+              showDemo
+                ? "bg-vermilion text-white"
+                : "border border-ink/30 text-ink hover:border-ink"
             }`}
           >
-            Weight Training + Plate Calculator
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("cardio")}
-            className={`px-5 py-2.5 text-[12px] font-bold tracking-[0.14em] uppercase ${
-              tab === "cardio"
-                ? "bg-ink text-paper"
-                : "border border-ink/25 text-ink hover:bg-ink/5"
-            }`}
-          >
-            Live Cardio Rounds
+            {showDemo ? "Hide 3D Demo" : "Watch 3D Demo"}
           </button>
         </div>
+
+        {/* 3D WORKOUT DEMO & 10 VARIATIONS SELECTOR */}
+        {showDemo && !liveStrength && !liveCardio && (
+          <div className="mt-6 grid gap-6 border border-ink/25 bg-ink p-5 text-paper lg:grid-cols-[360px_1fr]">
+            <div className="h-[280px] w-full overflow-hidden border border-white/15 bg-[#13161c]">
+              <WorkoutScene
+                kind={selectedLift.kind}
+                paused={false}
+                barKg={selectedLift.barKg}
+                plates={selectedLift.plates}
+                speedMul={activeVariation.speedMul}
+                pauseBottom={activeVariation.pauseBottom}
+                weighted={selectedLift.useWeight}
+              />
+            </div>
+
+            <div className="flex flex-col justify-between gap-4">
+              <div>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="label !text-vermilion">3D Form Demo · {selectedLift.name}</p>
+                  <span className="font-mono text-[11px] text-amber-300">
+                    {activeVariation.label} · {activeVariation.tempoNote}
+                  </span>
+                </div>
+                <p className="mt-1 text-[13px] text-paper/75">{selectedLift.cue}</p>
+
+                <p className="label mt-4 !text-paper/55">10 Training Variations (Tap to Preview 3D)</p>
+                <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+                  {WORKOUT_VARIATIONS.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => setVariationId(v.id)}
+                      className={`border px-2.5 py-2 text-left font-mono text-[10px] uppercase transition-colors ${
+                        variationId === v.id
+                          ? "border-vermilion bg-vermilion/25 text-white"
+                          : "border-white/15 bg-white/5 text-paper/75 hover:border-white/40"
+                      }`}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* WEIGHT TRAINING + PLATE CALCULATOR */}
         {tab === "strength" && (
@@ -579,49 +661,64 @@ export default function WorkoutPage() {
                         key={s.name}
                         type="button"
                         onClick={() => setActiveLiftName(s.name)}
-                        className={`flex items-center gap-3 border p-3 text-left transition-colors ${
+                        className={`flex items-center justify-between gap-3 border p-3.5 text-left transition-colors ${
                           selected
                             ? "border-vermilion bg-vermilion/10"
                             : "border-ink/20 bg-paper hover:border-ink"
                         }`}
                       >
-                        <div className="w-12 shrink-0 border border-ink/15 bg-white">
-                          <ExerciseFigure kind={s.kind} className="block w-full" />
-                        </div>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[14px] font-black uppercase">{s.name}</p>
                           <p className="font-mono text-[11px] text-graphite">
-                            {cfg.isBodyweight ? `${cfg.sets}×${cfg.reps}s hold` : `${cfg.totalKg} kg · ${cfg.sets}×${cfg.reps}`}
+                            {!cfg.useWeight || cfg.isBodyweight
+                              ? `Bodyweight · ${cfg.sets}×${cfg.reps}${cfg.isBodyweight ? "s" : ""}`
+                              : `${cfg.totalKg} kg · ${cfg.sets}×${cfg.reps}`}
                           </p>
-                          {inQ && (
-                            <span className="mt-1 inline-block font-mono text-[9px] font-bold text-teal uppercase">
-                              ✓ In Workout
-                            </span>
-                          )}
                         </div>
+                        {inQ && (
+                          <span className="shrink-0 font-mono text-[10px] font-bold text-teal uppercase">
+                            ✓ Queued
+                          </span>
+                        )}
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Ask Bar + Number of Plates First -> Calculate Weight */}
-              {!selectedLift.isBodyweight ? (
-                <div className="border border-ink/25 bg-white/60 p-5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink/15 pb-3">
-                    <div>
-                      <p className="label !text-vermilion">Step 2 · Enter Your Real Plates</p>
-                      <h2 className="mt-1 text-xl font-black uppercase">
-                        {selectedLift.name} — Plate Calculator
-                      </h2>
-                    </div>
-                    <div className="text-right">
-                      <span className="label block">Calculated Total Load</span>
-                      <span className="num text-3xl text-vermilion">
-                        {selectedLift.totalKg} kg
-                      </span>
-                    </div>
+              {/* Weight Optional Toggle + Plate Calculator */}
+              <div className="border border-ink/25 bg-white/60 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink/15 pb-3">
+                  <div>
+                    <p className="label !text-vermilion">Step 2 · Weight (Optional)</p>
+                    <h2 className="mt-1 text-xl font-black uppercase">
+                      {selectedLift.name}
+                    </h2>
                   </div>
+                  <div className="flex border border-ink/25 bg-paper p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleUseWeight(selectedLift.name, false)}
+                      className={`px-3 py-1.5 font-mono text-[11px] font-bold uppercase ${
+                        !selectedLift.useWeight ? "bg-ink text-paper" : "text-graphite"
+                      }`}
+                    >
+                      Bodyweight (0 kg)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleUseWeight(selectedLift.name, true)}
+                      className={`px-3 py-1.5 font-mono text-[11px] font-bold uppercase ${
+                        selectedLift.useWeight ? "bg-vermilion text-white" : "text-graphite"
+                      }`}
+                    >
+                      Weighted ({selectedLift.totalKg} kg)
+                    </button>
+                  </div>
+                </div>
+
+                {selectedLift.useWeight && !selectedLift.isBodyweight ? (
+                  <>
 
                   {/* Choose Bar Weight */}
                   <div className="mt-4">
@@ -693,13 +790,13 @@ export default function WorkoutPage() {
                       <strong className="text-ink">{selectedLift.totalKg} kg</strong>
                     </p>
                   </div>
-                </div>
-              ) : (
-                <div className="border border-ink/25 bg-white/60 p-5">
-                  <p className="label">Bodyweight Hold</p>
-                  <p className="mt-1 text-[15px] font-bold">{selectedLift.cue}</p>
-                </div>
-              )}
+                  </>
+                ) : (
+                  <p className="mt-4 text-[14px] text-graphite">
+                    Bodyweight mode active (0 kg external load) — {selectedLift.cue}
+                  </p>
+                )}
+              </div>
 
               {/* Sets & Reps + Add to Live Session */}
               <div className="flex flex-wrap items-center justify-between gap-4 border border-ink/20 bg-paper p-4">
@@ -789,10 +886,7 @@ export default function WorkoutPage() {
               const mins = durations[c.name] ?? c.defaultMin;
               const estKcal = Math.round(c.met * weight * (mins / 60));
               return (
-                <div key={c.name} className="flex gap-4 bg-paper p-5">
-                  <div className="w-[100px] shrink-0 border border-ink/15 bg-white">
-                    <ExerciseFigure kind={c.kind} className="block w-full" />
-                  </div>
+                <div key={c.name} className="flex flex-col bg-paper p-5">
                   <div className="flex min-w-0 flex-1 flex-col">
                     <div className="flex items-baseline justify-between gap-2">
                       <h3 className="text-[16px] font-black uppercase">{c.name}</h3>
