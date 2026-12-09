@@ -12,7 +12,6 @@ import {
   CARDIO_EXERCISES,
   PLATE_SIZES,
   STRENGTH_EXERCISES,
-  WORKOUT_VARIATIONS,
   calcPlateWeight,
   emptyPlates,
   type CardioExercise,
@@ -97,8 +96,6 @@ export default function WorkoutPage() {
   const [lifts, setLifts] = useState<Record<string, ConfiguredLift>>(makeDefaultLifts);
   const [activeLiftName, setActiveLiftName] = useState<string>(STRENGTH_EXERCISES[0].name);
   const [queueNames, setQueueNames] = useState<string[]>(["Back Squat", "Bench Press"]);
-  const [showDemo, setShowDemo] = useState(true);
-  const [variationId, setVariationId] = useState<string>(WORKOUT_VARIATIONS[0].id);
 
   const [liveCardio, setLiveCardio] = useState<LiveCardioState | null>(null);
   const [liveStrength, setLiveStrength] = useState<LiveStrengthState | null>(null);
@@ -164,8 +161,6 @@ export default function WorkoutPage() {
   const todayWorkoutKcal = workoutToday.reduce((s, a) => s + a.kcal, 0);
 
   const selectedLift = lifts[activeLiftName] ?? lifts[STRENGTH_EXERCISES[0].name];
-  const activeVariation =
-    WORKOUT_VARIATIONS.find((v) => v.id === variationId) ?? WORKOUT_VARIATIONS[0];
 
   function toggleUseWeight(name: string, weighted: boolean) {
     setLifts((prev) => {
@@ -584,65 +579,13 @@ export default function WorkoutPage() {
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowDemo((v) => !v)}
-            className={`px-4 py-2.5 text-[12px] font-bold tracking-[0.14em] uppercase ${
-              showDemo
-                ? "bg-vermilion text-white"
-                : "border border-ink/30 text-ink hover:border-ink"
-            }`}
+          <Link
+            href="/workout-test"
+            className="border border-ink/30 px-4 py-2.5 text-[12px] font-bold tracking-[0.14em] text-ink uppercase hover:border-vermilion hover:text-vermilion"
           >
-            {showDemo ? "Hide 3D Demo" : "Watch 3D Demo"}
-          </button>
+            Watch 3D Demo
+          </Link>
         </div>
-
-        {/* 3D WORKOUT DEMO & 10 VARIATIONS SELECTOR */}
-        {showDemo && !liveStrength && !liveCardio && (
-          <div className="mt-6 grid gap-6 border border-ink/25 bg-ink p-5 text-paper lg:grid-cols-[360px_1fr]">
-            <div className="h-[280px] w-full overflow-hidden border border-white/15 bg-[#13161c]">
-              <WorkoutScene
-                kind={selectedLift.kind}
-                paused={false}
-                barKg={selectedLift.barKg}
-                plates={selectedLift.plates}
-                speedMul={activeVariation.speedMul}
-                pauseBottom={activeVariation.pauseBottom}
-                weighted={selectedLift.useWeight}
-              />
-            </div>
-
-            <div className="flex flex-col justify-between gap-4">
-              <div>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="label !text-vermilion">3D Form Demo · {selectedLift.name}</p>
-                  <span className="font-mono text-[11px] text-amber-300">
-                    {activeVariation.label} · {activeVariation.tempoNote}
-                  </span>
-                </div>
-                <p className="mt-1 text-[13px] text-paper/75">{selectedLift.cue}</p>
-
-                <p className="label mt-4 !text-paper/55">10 Training Variations (Tap to Preview 3D)</p>
-                <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-                  {WORKOUT_VARIATIONS.map((v) => (
-                    <button
-                      key={v.id}
-                      type="button"
-                      onClick={() => setVariationId(v.id)}
-                      className={`border px-2.5 py-2 text-left font-mono text-[10px] uppercase transition-colors ${
-                        variationId === v.id
-                          ? "border-vermilion bg-vermilion/25 text-white"
-                          : "border-white/15 bg-white/5 text-paper/75 hover:border-white/40"
-                      }`}
-                    >
-                      {v.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* WEIGHT TRAINING + PLATE CALCULATOR */}
         {tab === "strength" && (
